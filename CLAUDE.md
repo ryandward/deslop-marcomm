@@ -27,8 +27,8 @@ The CROWN chart shows how this plays out. Its first version put the BASIN-WE pla
 
 ## Where things are
 
-- `nmsu/brand.py`: the palette, typefaces and rule thresholds, and the only place a color or font may come from
-- `nmsu/layout.py`: HarfBuzz text measurement plus the primitives `Rect`, `Circle`, `Path`, `Text`, `Image`, `PhotoSlot`, `Logo`, `QRCode`, `Group`, `arrow_down` and `centered_stack`
+- `nmsu/brand.py`: the palette, typefaces (`FACES`) and rule thresholds, and the only place a color or font may come from
+- `nmsu/layout.py`: HarfBuzz text measurement plus the primitives `Rect`, `Circle`, `Path`, `Text`, `Image`, `PhotoSlot`, `Logo`, `QRCode`, `Group`, `arrow_down` and `centered_stack`, and the layer entrances `SlideIn` and `FadeIn` with the `Motion` that times them
 - `nmsu/photo.py`: turns a requester's photo into a working copy we can place, without touching the original
 - `nmsu/lint.py`: the brand compiler
 - `nmsu/export.py`: the SVG writer, the Illustrator script writer, renders, and `publish()`
@@ -51,11 +51,11 @@ The CROWN chart shows how this plays out. Its first version put the BASIN-WE pla
    - When text is unreadable, we ask. We don't fill it in from context.
    - Never add content the source doesn't have, whether that's a tagline, an icon that implies meaning, or an extra box.
 3. Check the format before building. We build single-page graphics here (charts, diagrams, flowcharts, posters, flyers), and they come out as Illustrator material. Multi-page documents belong in InDesign, which this toolkit can't produce yet, and we say so rather than forcing it. Reports and slide decks should start from NMSU's official Word and PowerPoint templates (see `BRAND.md`).
-4. Write `build.py`. Use `jobs/crown-structure/build.py` as the pattern for print diagrams, `jobs/aces-shaping-futures-poster/build.py` for print posters with photo slots and an FPO image, and `jobs/commencement-welcome-fall-2026/build.py` for screens, logos, photos and QR codes:
+4. Write `build.py`. Use `jobs/crown-structure/build.py` as the pattern for print diagrams, `jobs/aces-shaping-futures-poster/build.py` for print posters with photo slots and an FPO image, `jobs/commencement-welcome-fall-2026/build.py` for screens, logos, photos and QR codes, and `jobs/welcome-back-aggies/build.py` for animated screens, display faces and type with a halo:
    - content constants first
-   - then a type scale of at most three sizes and three weights
+   - then a type scale of at most three sizes and three styles
    - then `build()`, which returns layers bottom to top
-   - then `publish()`, with `medium=Medium.SCREEN` for anything shown on a display, which switches units to pixels
+   - then `publish()`, with `medium=Medium.SCREEN` for anything shown on a display, which switches units to pixels, and `motion=Motion(seconds)` when its layers have entrances
 5. Run `.venv/bin/python jobs/<slug>/build.py`, read every finding, and fix the design.
 6. Look at `out/<stem>.png` and `out/<stem>_grayscale.png` with the Read tool before reporting anything. The lint can't judge alignment or balance, or whether the hierarchy still reads in grayscale.
 7. Report back in a few plain sentences:
@@ -73,8 +73,9 @@ The CROWN chart shows how this plays out. Its first version put the BASIN-WE pla
   - centered live text
   - Gotham instead of Montserrat, if `PREFER_GOTHAM = true` is set at the top of the file on a machine that has it
 - `<stem>.svg` opens directly in Illustrator and looks exact, but each line comes in as its own text object.
-- `<stem>.pdf` embeds the fonts under their real Montserrat names, ready to drop into a proposal, Word or LaTeX.
+- `<stem>.pdf` embeds the fonts under their real names, ready to drop into a proposal, Word or LaTeX.
 - `<stem>.png` and `<stem>_grayscale.png` are previews. For a screen job, `<stem>.png` is the finished file at exactly the artboard's pixel size.
+- `<stem>.mp4` is the animation, for a screen job with entrances. It's H.264 at the artboard's pixel size, and it ends on exactly the picture in `<stem>.png`, which is also what the `.jsx` builds.
 - `assets/` holds the photos and logos the `.jsx` links to. It has to stay next to the `.jsx`.
 
 Documents are RGB with global swatches. For offset print, a designer would switch to `brand/swatches/NMSU_CMYK.ase` and confirm the crimson with the printer, as NMSU asks.
@@ -100,7 +101,8 @@ Jobs often hold unpublished material: grant proposals, internal org charts, peop
 - **Illustrator never runs here.** `tools/illustrator_mock.js` holds the `.jsx` to our model of Illustrator's scripting API, and `publish()` requires the mock's redraw to match the SVG under both artboard coordinate conventions. If someone reports that a `.jsx` fails in real Illustrator, the mock was wrong. We get the exact error message, fix the mock to match what Illustrator actually did, watch publish go red, and then fix the emitter.
 - **Renders only see the repo's fonts.** `export.font_env()` gives Inkscape a private fontconfig that only knows `brand/fonts/`, so the lint and the renderer measure the same font files whatever is installed system-wide.
 - **Tests and types.** Run `.venv/bin/pytest` and `.venv/bin/mypy` (strict). Every job's script is named `build.py`, so mypy can't take them in one run; `tests/test_types.py` type-checks each job separately. `typings/` holds exact stubs for the slices of uharfbuzz and fontTools we call. When the toolkit needs more of those libraries, we extend the stubs; we don't add `Any`, `type: ignore` or `ignore_missing_imports`.
-- **Photos and QR codes.** Text never sits on a photo, because its contrast can't be checked there. A photo can't be stretched, and it has to be sharp enough for the medium: 300 ppi at its printed size, or no upscaling on a screen. When the only file we have is too small, we place it with `fpo=True`, so publish lists it and Illustrator names it "FPO" until a designer swaps in the real file. When a request has room for photos we don't have, we draw `PhotoSlot`s, which the lint treats like the photos they'll become. Every QR code is scanned straight off the render and has to open exactly the address it was built with.
+- **Photos and QR codes.** Text never sits on a photo unless it has a halo, because its contrast can't be checked against a photo; with a halo, it's checked against the halo. A photo can't be stretched, and it has to be sharp enough for the medium: 300 ppi at its printed size, or no upscaling on a screen. When the only file we have is too small, we place it with `fpo=True`, so publish lists it and Illustrator names it "FPO" until a designer swaps in the real file. When a request has room for photos we don't have, we draw `PhotoSlot`s, which the lint treats like the photos they'll become. Every QR code is scanned straight off the render and has to open exactly the address it was built with.
+- **Motion.** publish renders each layer once on its own, builds every frame by sliding or fading those renders, and encodes them with ffmpeg. The last frame has to match the still, and ffprobe has to report the right size and frame count. Illustrator can't hold the halo as live type with round corners, so the `.jsx` draws it as outlined type under the live text.
 - **Every rule needs a test.** Each test in `tests/test_rules.py` should fail when its rule is loosened. When we add a rule, we add the piece of slop that proves it bites.
 
 ## Growing the toolkit
@@ -119,6 +121,7 @@ Known gaps right now:
 - multi-page and InDesign output
 - native CMYK documents
 - any use of Open Sans, which the toolkit stores but doesn't set anything in
+- entrances other than sliding in from the left and fading in
 
 ## Setup
 
@@ -129,4 +132,4 @@ python3 -m venv .venv
 .venv/bin/python -m nmsu.swatches        # after any palette change
 ```
 
-`publish()` also needs `inkscape`, `node` and ImageMagick's `magick` on `PATH`, and the repo needs Git LFS. On a Mac that's `brew install python node imagemagick git-lfs`, `brew install --cask inkscape`, then `git lfs install`. So far the repo has only been run on Linux, so on a new machine the first `pytest` run is the real check.
+`publish()` also needs `inkscape`, `node`, ImageMagick's `magick` and `ffmpeg` on `PATH`, and the repo needs Git LFS. On a Mac that's `brew install python node imagemagick ffmpeg git-lfs`, `brew install --cask inkscape`, then `git lfs install`. So far the repo has only been run on Linux, so on a new machine the first `pytest` run is the real check.

@@ -6,17 +6,22 @@ from __future__ import annotations
 
 from pathlib import Path as FilePath
 
+import json
+import subprocess
+
 import pytest
 
 from PIL import Image as PILImage
 
-from nmsu.brand import (AGGIE_CRIMSON, AZURE_SKY, BLACK, DESERT_MONSOON, DESERT_SAND, LOGO_SETUP_CRIMSON,
-                        LOGO_SETUP_WHITE, SAGEBRUSH_MINT, WHITE_SANDS, Medium, Paint, Style, Swatch, Tier)
+from nmsu.brand import (AGGIE_CRIMSON, AZURE_SKY, BLACK, DESERT_MONSOON, DESERT_SAND, GRADUATE, KAUSHAN_SCRIPT,
+                        LOGO_SETUP_CRIMSON, LOGO_SETUP_WHITE, MONTSERRAT, SAGEBRUSH_MINT, WHITE_SANDS,
+                        Face, Medium, Paint, Style, Swatch, Tier)
 from nmsu.export import publish
-from nmsu.layout import Group, Image, Logo, Overflow, PhotoSlot, QRCode, Rect, Text, text_width
+from nmsu.layout import (FadeIn, Group, Image, Logo, Motion, Overflow, PhotoSlot, QRCode, Rect, SlideIn, Text,
+                         text_width)
 from nmsu.lint import BrandViolation, lint_model
 
-CRIMSON_BODY = Style(500, 9, 11, Paint(AGGIE_CRIMSON))
+CRIMSON_BODY = Style(MONTSERRAT[500], 9, 11, Paint(AGGIE_CRIMSON))
 
 
 def page(w: float = 300, h: float = 200) -> Group:
@@ -31,7 +36,20 @@ def test_off_palette_color_cannot_be_constructed() -> None:
 
 def test_sagebrush_mint_is_never_a_font_color() -> None:
     with pytest.raises(ValueError, match="font color"):
-        Style(500, 9, 11, Paint(SAGEBRUSH_MINT))
+        Style(MONTSERRAT[500], 9, 11, Paint(SAGEBRUSH_MINT))
+
+
+def test_a_font_the_brand_does_not_list_cannot_be_used() -> None:
+    comic = Face("ComicSansMS", "Comic Sans MS", 400, MONTSERRAT[400].file)
+    with pytest.raises(ValueError, match="not a brand typeface"):
+        Style(comic, 9, 11, Paint(AGGIE_CRIMSON))
+
+
+def test_four_typefaces_in_one_piece_are_flagged() -> None:
+    faces = [MONTSERRAT[500], MONTSERRAT[800], GRADUATE, KAUSHAN_SCRIPT]
+    texts = [Text(f.postscript, ["Aggies"], 150, 40 + 40 * i, Style(f, 20, 24, Paint(AGGIE_CRIMSON)), 260)
+             for i, f in enumerate(faces)]
+    assert {f.rule for f in lint_model([page(), Group("Slop", list(texts))])[0]} == {"type-styles"}
 
 
 def test_text_that_overflows_its_box_is_refused() -> None:
@@ -41,20 +59,20 @@ def test_text_that_overflows_its_box_is_refused() -> None:
 
 def test_four_type_sizes_and_gray_on_beige_are_flagged() -> None:
     beige = Rect("box", 10, 10, 280, 60, fill=Paint(DESERT_SAND))
-    gray = Style(500, 9, 11, Paint(DESERT_MONSOON))
+    gray = Style(MONTSERRAT[500], 9, 11, Paint(DESERT_MONSOON))
     layers = [page(), Group("Slop", [
         beige,
         Text("on beige", ["Low contrast caption"], 150, 40, gray, 260),
-        Text("a", ["Title"], 150, 100, Style(800, 20, 24, Paint(AGGIE_CRIMSON)), 260),
-        Text("b", ["Heading"], 150, 130, Style(700, 12, 14, Paint(BLACK)), 260),
-        Text("c", ["Body"], 150, 160, Style(500, 7.5, 9, Paint(BLACK)), 260),
+        Text("a", ["Title"], 150, 100, Style(MONTSERRAT[800], 20, 24, Paint(AGGIE_CRIMSON)), 260),
+        Text("b", ["Heading"], 150, 130, Style(MONTSERRAT[700], 12, 14, Paint(BLACK)), 260),
+        Text("c", ["Body"], 150, 160, Style(MONTSERRAT[500], 7.5, 9, Paint(BLACK)), 260),
     ])]
     rules = {f.rule for f in lint_model(layers)[0]}
     assert rules == {"type-sizes", "contrast"}
 
 
 def test_design_without_crimson_is_flagged() -> None:
-    layers = [page(), Group("Slop", [Text("t", ["Hello"], 150, 100, Style(500, 9, 11, Paint(BLACK)), 260)])]
+    layers = [page(), Group("Slop", [Text("t", ["Hello"], 150, 100, Style(MONTSERRAT[500], 9, 11, Paint(BLACK)), 260)])]
     assert {f.rule for f in lint_model(layers)[0]} == {"crimson-present"}
 
 
@@ -77,8 +95,8 @@ def test_publish_accepts_an_on_brand_design(tmp_path: FilePath) -> None:
     box = Rect("box", 75, 40, 150, 50, 6, fill=Paint(AGGIE_CRIMSON))
     layers = [Group("Design", [
         box,
-        Text("label", ["Office of the Provost"], 150, 69, Style(700, 9, 11, Paint(WHITE_SANDS)), 150),
-        Text("caption", ["New Mexico State University"], 150, 130, Style(500, 9, 11, Paint(BLACK)), 260),
+        Text("label", ["Office of the Provost"], 150, 69, Style(MONTSERRAT[700], 9, 11, Paint(WHITE_SANDS)), 150),
+        Text("caption", ["New Mexico State University"], 150, 130, Style(MONTSERRAT[500], 9, 11, Paint(BLACK)), 260),
     ], layer=True)]
     publish(layers, width=300, height=200, out_dir=tmp_path, stem="ok", title="ok")
     assert sorted(p.name for p in tmp_path.iterdir()) == [
@@ -87,7 +105,7 @@ def test_publish_accepts_an_on_brand_design(tmp_path: FilePath) -> None:
 
 # ---- logos, photos, QR codes and screens --------------------------------
 
-SCREEN_TEXT = Style(700, 32, 40, Paint(AGGIE_CRIMSON))
+SCREEN_TEXT = Style(MONTSERRAT[700], 32, 40, Paint(AGGIE_CRIMSON))
 
 
 def photo(tmp_path: FilePath, w: int = 400, h: int = 600) -> FilePath:
@@ -143,7 +161,7 @@ def test_text_over_a_photo_slot_is_flagged() -> None:
 def test_photo_slot_placeholders_do_not_count_as_crimson() -> None:
     # The slot's crimson tint goes away when a photo fills it.
     layers = [Group("Slop", [PhotoSlot("Photo 1", 100, 50, 200, 300),
-                             Text("t", ["Hello"], 600, 400, Style(700, 32, 40, Paint(BLACK)), 300)])]
+                             Text("t", ["Hello"], 600, 400, Style(MONTSERRAT[700], 32, 40, Paint(BLACK)), 300)])]
     assert rules_for(layers) == {"crimson-present"}
 
 
@@ -151,6 +169,38 @@ def test_text_over_a_photo_is_flagged(tmp_path: FilePath) -> None:
     shot = Image("photo", photo(tmp_path), 100, 50, 200, 300)
     caption = Text("t", ["Congrats"], 200, 200, SCREEN_TEXT, 190)
     assert rules_for([Group("Slop", [shot, caption])]) == {"text-over-image"}
+
+
+def test_a_halo_lets_text_sit_on_a_photo_only_if_the_halo_contrasts(tmp_path: FilePath) -> None:
+    shot = Image("photo", photo(tmp_path), 100, 50, 200, 300)
+    white_halo = Style(MONTSERRAT[700], 32, 40, Paint(AGGIE_CRIMSON), halo=Paint(WHITE_SANDS))
+    assert rules_for([Group("Draft", [shot, Text("t", ["Congrats"], 200, 200, white_halo, 190)])]) == set()
+    gray_halo = Style(MONTSERRAT[700], 32, 40, Paint(AGGIE_CRIMSON), halo=Paint(DESERT_MONSOON))
+    assert rules_for([Group("Slop", [shot, Text("t", ["Congrats"], 200, 200, gray_halo, 190)])]) == {"contrast"}
+
+
+def test_accent_color_type_over_a_photo_still_counts_toward_its_cap(tmp_path: FilePath) -> None:
+    # The photo's own colors aren't counted, but type painted over it is.
+    shot = Image("photo", photo(tmp_path, 400, 180), 0, 0, 400, 180)
+    shout = Style(MONTSERRAT[900], 72, 80, Paint(AZURE_SKY), halo=Paint(WHITE_SANDS))
+    caption = Text("c", ["NMSU"], 200, 210, Style(MONTSERRAT[700], 16, 20, Paint(AGGIE_CRIMSON)), 380)
+    with pytest.raises(BrandViolation) as err:
+        publish([Group("Slop", [shot, Text("t", ["GO AGS"], 200, 130, shout, 390), caption], layer=True)],
+                width=400, height=225, out_dir=tmp_path / "out", stem="slop", title="slop", medium=Medium.SCREEN)
+    assert "tertiary-share" in {f.rule for f in err.value.findings}
+
+
+def test_motion_has_to_come_to_rest_on_a_screen(tmp_path: FilePath) -> None:
+    def layers(entrance: SlideIn) -> list[Group]:
+        return [Group("t", [Text("t", ["Hi"], 160, 100, SCREEN_TEXT, 300)], layer=True, entrance=entrance)]
+    with pytest.raises(ValueError, match="never"):
+        publish(layers(SlideIn(0.5, 1.0)), width=320, height=180, out_dir=tmp_path, stem="s", title="s",
+                medium=Medium.SCREEN, motion=Motion(1.0))
+    with pytest.raises(ValueError, match="screen"):
+        publish(layers(SlideIn(0.1, 0.2)), width=320, height=180, out_dir=tmp_path, stem="s", title="s",
+                motion=Motion(1.0))
+    with pytest.raises(ValueError, match="only a layer"):
+        Group("not a layer", [], entrance=FadeIn(0, 1))
 
 
 def test_qr_code_that_does_not_scan_is_refused(tmp_path: FilePath) -> None:
@@ -170,7 +220,7 @@ def test_publish_accepts_an_on_brand_screen(tmp_path: FilePath) -> None:
     layers = [Group("Design", [
         band,
         Image("Graduate", photo(tmp_path), 560, 40, 160, 240),
-        Text("t", ["Welcome"], 260, 160, Style(800, 64, 72, Paint(AGGIE_CRIMSON)), 480),
+        Text("t", ["Welcome"], 260, 160, Style(MONTSERRAT[800], 64, 72, Paint(AGGIE_CRIMSON)), 480),
         Logo("logo", LOGO_SETUP_WHITE, 40, 325, 100),
         QRCode("qr", "https://commencement.nmsu.edu", 600, 312, module=3),
     ], layer=True)]
@@ -179,3 +229,25 @@ def test_publish_accepts_an_on_brand_screen(tmp_path: FilePath) -> None:
     with PILImage.open(out / "ok.png") as im:
         assert im.size == (800, 450)
     assert sorted(p.name for p in (out / "assets").iterdir()) == ["nmsu-vertical-setup-white.svg", "photo.png"]
+
+
+def test_publish_animates_a_screen_and_ends_on_the_still(tmp_path: FilePath) -> None:
+    """The motion control: a photo slides in, then type with a halo, then a
+    logo fades in. publish renders the MP4 and checks its last frame against
+    the still, so passing proves the whole video path works."""
+    layers = [
+        Group("Photo", [Image("photo", photo(tmp_path, 240, 160), 20, 10, 240, 160)], layer=True,
+              entrance=SlideIn(0.1, 0.3)),
+        Group("Words", [Text("t", ["Welcome"], 140, 60, Style(GRADUATE, 28, 32, Paint(AGGIE_CRIMSON),
+                                                               halo=Paint(WHITE_SANDS)), 230)],
+              layer=True, entrance=SlideIn(0.4, 0.2)),
+        Group("Logo", [Logo("logo", LOGO_SETUP_CRIMSON, 300, 120, 50)], layer=True, entrance=FadeIn(0.6, 0.2)),
+    ]
+    out = tmp_path / "out"
+    publish(layers, width=400, height=180, out_dir=out, stem="ok", title="ok", medium=Medium.SCREEN,
+            motion=Motion(1.0, fps=10))
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries",
+                            "stream=width,height,nb_read_frames", "-of", "json", str(out / "ok.mp4")],
+                           capture_output=True, text=True, check=True)
+    stream = json.loads(probe.stdout)["streams"][0]
+    assert (stream["width"], stream["height"], stream["nb_read_frames"]) == (400, 180, "10")

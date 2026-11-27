@@ -14,6 +14,11 @@
 // the frame, and choose Object > Clipping Mask > Make. A placed image whose
 // name starts with "FPO" is a low-resolution stand-in: relink it to the
 // final file (Links panel > Relink) before the piece goes out.
+//
+// Type with a halo is a group: live text over a copy of it turned into
+// outlines, because a script can't round the corners of a live text stroke.
+// If you change the words, delete the halo, copy the new text, and use
+// Type > Create Outlines with a round-joined stroke to make a new one.
 
 // Set to true on a machine that has Gotham (NMSU's primary typeface).
 // Otherwise Montserrat is used, which NMSU approves as its substitute.
@@ -23,7 +28,7 @@ var W = 792;
 var H = 1224;
 var GOTHAM = {"Montserrat-Regular": "Gotham-Book", "Montserrat-Medium": "Gotham-Book", "Montserrat-SemiBold": "Gotham-Medium", "Montserrat-Bold": "Gotham-Bold", "Montserrat-ExtraBold": "Gotham-Black", "Montserrat-Black": "Gotham-Black"};
 var SWATCHES = [{"name": "NMSU Aggie Crimson", "rgb": [140, 11, 66]}, {"name": "NMSU White Sands", "rgb": [255, 255, 255]}, {"name": "NMSU Organ Mountain", "rgb": [182, 165, 173]}, {"name": "NMSU Desert Sand", "rgb": [215, 201, 196]}, {"name": "NMSU Azure Sky", "rgb": [0, 157, 184]}, {"name": "NMSU Desert Monsoon", "rgb": [109, 110, 113]}, {"name": "NMSU Sagebrush Mint", "rgb": [108, 195, 188]}, {"name": "NMSU Mesilla Valley Sunset", "rgb": [242, 130, 79]}, {"name": "NMSU Black", "rgb": [35, 31, 32]}];
-var LAYERS = [{"name": "Background", "locked": true, "items": [{"kind": "rect", "name": "Page", "x": 0, "y": 0, "w": 792, "h": 1224, "r": 0, "fill": ["NMSU White Sands", 100], "stroke": null, "sw": 0}]}, {"name": "Heading", "locked": false, "items": [{"kind": "text", "name": "Heading 1", "lines": ["THE COLLEGE OF"], "cx": 396.0, "y": 80.1, "font": "Montserrat-Medium", "size": 26, "leads": [32.0], "paint": ["NMSU Azure Sky", 100]}, {"kind": "text", "name": "Heading 2", "lines": ["Agriculture, Consumer,", "and Environmental Sciences"], "cx": 396.0, "y": 130.1, "font": "Montserrat-ExtraBold", "size": 44, "leads": [50.0, 50.0], "paint": ["NMSU Aggie Crimson", 100]}, {"kind": "text", "name": "Heading 3", "lines": ["is shaping futures"], "cx": 396.0, "y": 226.1, "font": "Montserrat-Bold", "size": 34, "leads": [46.0], "paint": ["NMSU Azure Sky", 100]}]}, {"name": "Photos", "locked": false, "items": [{"kind": "group", "name": "Photo 1 (4.92 x 5.28 in)", "items": [{"kind": "rect", "name": "frame", "x": 36.0, "y": 288.0, "w": 354.0, "h": 380.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[36.0, 288.0], [390.0, 668.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[390.0, 288.0], [36.0, 668.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 2 (4.92 x 2.56 in)", "items": [{"kind": "rect", "name": "frame", "x": 402.0, "y": 288.0, "w": 354.0, "h": 184.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[402.0, 288.0], [756.0, 472.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[756.0, 288.0], [402.0, 472.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 3 (2.38 x 2.56 in)", "items": [{"kind": "rect", "name": "frame", "x": 402.0, "y": 484.0, "w": 171.0, "h": 184.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[402.0, 484.0], [573.0, 668.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[573.0, 484.0], [402.0, 668.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 4 (2.38 x 5.28 in)", "items": [{"kind": "rect", "name": "frame", "x": 585.0, "y": 484.0, "w": 171.0, "h": 380.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[585.0, 484.0], [756.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[756.0, 484.0], [585.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 5 (2.38 x 2.56 in)", "items": [{"kind": "rect", "name": "frame", "x": 36.0, "y": 680.0, "w": 171.0, "h": 184.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[36.0, 680.0], [207.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[207.0, 680.0], [36.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 6 (4.92 x 2.56 in)", "items": [{"kind": "rect", "name": "frame", "x": 219.0, "y": 680.0, "w": 354.0, "h": 184.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[219.0, 680.0], [573.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[573.0, 680.0], [219.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}]}, {"name": "Tagline and logo", "locked": false, "items": [{"kind": "image", "name": "FPO - Tagline", "file": "tagline-student.png", "x": 36, "y": 944.89, "w": 470, "h": 198.23}, {"kind": "logo", "name": "NMSU logo", "file": "nmsu-vertical-setup-crimson.svg", "x": 555.52, "y": 982.0, "w": 200.48, "h": 124}]}];
+var LAYERS = [{"name": "Background", "locked": true, "items": [{"kind": "rect", "name": "Page", "x": 0, "y": 0, "w": 792, "h": 1224, "r": 0, "fill": ["NMSU White Sands", 100], "stroke": null, "sw": 0}]}, {"name": "Heading", "locked": false, "items": [{"kind": "text", "name": "Heading 1", "lines": ["THE COLLEGE OF"], "cx": 396.0, "y": 80.1, "font": "Montserrat-Medium", "size": 26, "leads": [32.0], "paint": ["NMSU Azure Sky", 100], "halo": null, "haloStroke": 0.0}, {"kind": "text", "name": "Heading 2", "lines": ["Agriculture, Consumer,", "and Environmental Sciences"], "cx": 396.0, "y": 130.1, "font": "Montserrat-ExtraBold", "size": 44, "leads": [50.0, 50.0], "paint": ["NMSU Aggie Crimson", 100], "halo": null, "haloStroke": 0.0}, {"kind": "text", "name": "Heading 3", "lines": ["is shaping futures"], "cx": 396.0, "y": 226.1, "font": "Montserrat-Bold", "size": 34, "leads": [46.0], "paint": ["NMSU Azure Sky", 100], "halo": null, "haloStroke": 0.0}]}, {"name": "Photos", "locked": false, "items": [{"kind": "group", "name": "Photo 1 (4.92 x 5.28 in)", "items": [{"kind": "rect", "name": "frame", "x": 36.0, "y": 288.0, "w": 354.0, "h": 380.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[36.0, 288.0], [390.0, 668.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[390.0, 288.0], [36.0, 668.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 2 (4.92 x 2.56 in)", "items": [{"kind": "rect", "name": "frame", "x": 402.0, "y": 288.0, "w": 354.0, "h": 184.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[402.0, 288.0], [756.0, 472.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[756.0, 288.0], [402.0, 472.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 3 (2.38 x 2.56 in)", "items": [{"kind": "rect", "name": "frame", "x": 402.0, "y": 484.0, "w": 171.0, "h": 184.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[402.0, 484.0], [573.0, 668.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[573.0, 484.0], [402.0, 668.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 4 (2.38 x 5.28 in)", "items": [{"kind": "rect", "name": "frame", "x": 585.0, "y": 484.0, "w": 171.0, "h": 380.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[585.0, 484.0], [756.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[756.0, 484.0], [585.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 5 (2.38 x 2.56 in)", "items": [{"kind": "rect", "name": "frame", "x": 36.0, "y": 680.0, "w": 171.0, "h": 184.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[36.0, 680.0], [207.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[207.0, 680.0], [36.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}, {"kind": "group", "name": "Photo 6 (4.92 x 2.56 in)", "items": [{"kind": "rect", "name": "frame", "x": 219.0, "y": 680.0, "w": 354.0, "h": 184.0, "r": 0, "fill": ["NMSU Aggie Crimson", 8], "stroke": null, "sw": 0}, {"kind": "path", "name": "placeholder", "pts": [[219.0, 680.0], [573.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}, {"kind": "path", "name": "placeholder", "pts": [[573.0, 680.0], [219.0, 864.0]], "closed": false, "fill": null, "stroke": ["NMSU Aggie Crimson", 30], "sw": 1}]}]}, {"name": "Tagline and logo", "locked": false, "items": [{"kind": "image", "name": "FPO - Tagline", "file": "tagline-student.png", "x": 36, "y": 944.89, "w": 470, "h": 198.23}, {"kind": "logo", "name": "NMSU logo", "file": "nmsu-vertical-setup-crimson.svg", "x": 555.52, "y": 982.0, "w": 200.48, "h": 124}]}];
 
 (function () {
     // Photos and logos are linked from the assets folder next to this script.
@@ -69,7 +74,7 @@ var LAYERS = [{"name": "Background", "locked": true, "items": [{"kind": "rect", 
     var fonts = {}, missing = [];
     function font(ps) {
         if (fonts.hasOwnProperty(ps)) return fonts[ps];
-        var names = PREFER_GOTHAM ? [GOTHAM[ps], ps] : [ps];
+        var names = PREFER_GOTHAM && GOTHAM[ps] ? [GOTHAM[ps], ps] : [ps];
         for (var i = 0; i < names.length; i++) {
             try { return (fonts[ps] = app.textFonts.getByName(names[i])); } catch (e) {}
         }
@@ -85,6 +90,44 @@ var LAYERS = [{"name": "Background", "locked": true, "items": [{"kind": "rect", 
         p.stroked = !!s;
         if (s) { p.strokeColor = s; p.strokeWidth = it.sw; p.strokeJoin = StrokeJoin.ROUNDENDJOIN; }
         return p;
+    }
+
+    // Point text anchored on its first baseline, centered on cx.
+    function setText(t, it, color) {
+        t.contents = it.lines.join("\r");
+        var r = t.textRange;
+        r.paragraphAttributes.justification = Justification.CENTER;
+        var a = r.characterAttributes;
+        var f = font(it.font);
+        if (f) a.textFont = f;
+        a.size = it.size;
+        a.autoLeading = false;
+        a.leading = it.leads[0];
+        a.fillColor = paint(color);
+        // Extra space above a line is carried as that line's leading.
+        for (var k = 1; k < it.leads.length; k++) {
+            t.paragraphs[k].characterAttributes.leading = it.leads[k];
+        }
+        // Point text is anchored on its first baseline; make sure the
+        // centered lines straddle cx however the anchor behaved.
+        var gb = t.geometricBounds;
+        var dx = X(it.cx) - (gb[0] + gb[2]) / 2;
+        if (Math.abs(dx) > 0.25) t.translate(dx, 0);
+        return t;
+    }
+
+    // Fill and stroke every path in a set of type outlines.
+    function outline(item, color, width) {
+        var i;
+        if (item.typename === "GroupItem") {
+            for (i = 0; i < item.pageItems.length; i++) outline(item.pageItems[i], color, width);
+        } else if (item.typename === "CompoundPathItem") {
+            for (i = 0; i < item.pathItems.length; i++) outline(item.pathItems[i], color, width);
+        } else if (item.typename === "PathItem") {
+            item.filled = true; item.fillColor = color;
+            item.stroked = true; item.strokeColor = color; item.strokeWidth = width;
+            item.strokeJoin = StrokeJoin.ROUNDENDJOIN; item.strokeCap = StrokeCap.ROUNDENDCAP;
+        }
     }
 
     function draw(parent, it) {
@@ -123,27 +166,15 @@ var LAYERS = [{"name": "Background", "locked": true, "items": [{"kind": "rect", 
             lg.height = it.h;
             lg.position = [X(it.x), Y(it.y)];
         } else if (it.kind === "text") {
-            var t = parent.textFrames.pointText([X(it.cx), Y(it.y)]);
-            t.contents = it.lines.join("\r");
-            t.name = it.name;
-            var r = t.textRange;
-            r.paragraphAttributes.justification = Justification.CENTER;
-            var a = r.characterAttributes;
-            var f = font(it.font);
-            if (f) a.textFont = f;
-            a.size = it.size;
-            a.autoLeading = false;
-            a.leading = it.leads[0];
-            a.fillColor = paint(it.paint);
-            // Extra space above a line is carried as that line's leading.
-            for (var k = 1; k < it.leads.length; k++) {
-                t.paragraphs[k].characterAttributes.leading = it.leads[k];
+            var into = parent;
+            if (it.halo) {
+                into = parent.groupItems.add();
+                into.name = it.name;
+                var halo = setText(into.textFrames.pointText([X(it.cx), Y(it.y)]), it, it.halo).createOutline();
+                halo.name = it.name + " halo";
+                outline(halo, paint(it.halo), it.haloStroke);
             }
-            // Point text is anchored on its first baseline; make sure the
-            // centered lines straddle cx however the anchor behaved.
-            var gb = t.geometricBounds;
-            var dx = X(it.cx) - (gb[0] + gb[2]) / 2;
-            if (Math.abs(dx) > 0.25) t.translate(dx, 0);
+            setText(into.textFrames.pointText([X(it.cx), Y(it.y)]), it, it.paint).name = it.name;
         }
     }
 
@@ -160,7 +191,7 @@ var LAYERS = [{"name": "Background", "locked": true, "items": [{"kind": "rect", 
     app.redraw();
     if (missing.length) {
         alert("Built, but these fonts are not installed:\n  " + missing.join("\n  ") +
-              "\n\nInstall Montserrat (brand/fonts/montserrat in deslop-marcomm, or Google " +
+              "\n\nInstall them from brand/fonts in deslop-marcomm (all are free on Google " +
               "Fonts), or set PREFER_GOTHAM = true if Gotham is installed, then run again.");
     }
 })();

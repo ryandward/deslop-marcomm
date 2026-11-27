@@ -21,7 +21,7 @@ from pathlib import Path as FilePath
 
 from PIL import Image as PILImage
 
-from nmsu.brand import AGGIE_CRIMSON, DESERT_SAND, LOGO_SETUP_CRIMSON, ROOT, WHITE_SANDS, Medium, Paint, Style
+from nmsu.brand import AGGIE_CRIMSON, DESERT_SAND, LOGO_SETUP_CRIMSON, MONTSERRAT, ROOT, WHITE_SANDS, Medium, Paint, Style
 from nmsu.export import publish
 from nmsu.layout import Group, Image, Item, Logo, Path, QRCode, Rect, Text, cap_height, wrap
 from nmsu.photo import prepare_cutout
@@ -40,16 +40,16 @@ HASHTAG = "#NMSUGrad"
 PROGRAM_URL = "https://commencement.nmsu.edu"
 
 # ----------------------------------------------------------------- styles ----
-# Three sizes (160 / 64 / 44 px) in three weights (ExtraBold / Bold / Medium).
+# Three sizes (160 / 64 / 44 px) in three styles (Montserrat ExtraBold, Bold and Medium).
 
 C = Paint(AGGIE_CRIMSON)
 WH = Paint(WHITE_SANDS)
 
-HEADLINE = Style(800, 160, 170, WH)
-BEGIN_STYLE = Style(500, 64, 76, WH)
-EVENT_STYLE = Style(700, 64, 76, WH)
-VISIT_STYLE = Style(500, 44, 56, WH)
-HASHTAG_STYLE = Style(800, 64, 76, C)
+HEADLINE = Style(MONTSERRAT[800], 160, 170, WH)
+BEGIN_STYLE = Style(MONTSERRAT[500], 64, 76, WH)
+EVENT_STYLE = Style(MONTSERRAT[700], 64, 76, WH)
+VISIT_STYLE = Style(MONTSERRAT[500], 44, 56, WH)
+HASHTAG_STYLE = Style(MONTSERRAT[800], 64, 76, C)
 
 # ----------------------------------------------------------------- layout ----
 

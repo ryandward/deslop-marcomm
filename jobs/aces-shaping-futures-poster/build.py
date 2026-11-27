@@ -29,7 +29,7 @@ from pathlib import Path as FilePath
 
 from PIL import Image as PILImage
 
-from nmsu.brand import AGGIE_CRIMSON, AZURE_SKY, LOGO_SETUP_CRIMSON, ROOT, Paint, Style
+from nmsu.brand import AGGIE_CRIMSON, AZURE_SKY, LOGO_SETUP_CRIMSON, MONTSERRAT, ROOT, Paint, Style
 from nmsu.export import publish
 from nmsu.layout import Group, Image, Item, Logo, PhotoSlot, Rect, centered_stack
 from nmsu.photo import prepare_cutout
@@ -45,14 +45,14 @@ COLLEGE = "Agriculture, Consumer,\nand Environmental Sciences"
 SHAPING = "is shaping futures"
 
 # ----------------------------------------------------------------- styles ----
-# Three sizes (26 / 44 / 34 pt) in three weights (Medium / ExtraBold / Bold).
+# Three sizes (26 / 44 / 34 pt) in three styles (Montserrat Medium, ExtraBold and Bold).
 
 C = Paint(AGGIE_CRIMSON)
 AZ = Paint(AZURE_SKY)
 
-LEAD_IN = Style(500, 26, 32, AZ)
-COLLEGE_STYLE = Style(800, 44, 50, C)
-SHAPING_STYLE = Style(700, 34, 46, AZ)
+LEAD_IN = Style(MONTSERRAT[500], 26, 32, AZ)
+COLLEGE_STYLE = Style(MONTSERRAT[800], 44, 50, C)
+SHAPING_STYLE = Style(MONTSERRAT[700], 34, 46, AZ)
 
 # ----------------------------------------------------------------- layout ----
 

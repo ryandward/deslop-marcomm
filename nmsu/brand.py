@@ -118,46 +118,67 @@ def contrast_ratio(a: Paint, b: Paint) -> float:
 
 # ----------------------------------------------------------- typefaces ----
 
+@dataclass(frozen=True)
+class Face:
+    """One font file the toolkit may set type in. gotham is the Gotham style
+    the Illustrator script swaps in when PREFER_GOTHAM is on, if any."""
+    postscript: str
+    family: str
+    weight: int          # OS/2 weight class
+    file: Path
+    gotham: str | None = None
+
+
 # brand.nmsu.edu/typeface: Gotham is primary; Montserrat is the free
 # substitute we set everything in, so the output renders the same everywhere.
-MONTSERRAT_WEIGHTS = {400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold",
-                      800: "ExtraBold", 900: "Black"}
-# Gotham headline styles are Black, Medium and Book. When a machine has
-# Gotham, the Illustrator script swaps each Montserrat weight for these.
-GOTHAM_FOR = {"Montserrat-Regular": "Gotham-Book", "Montserrat-Medium": "Gotham-Book",
-              "Montserrat-SemiBold": "Gotham-Medium", "Montserrat-Bold": "Gotham-Bold",
-              "Montserrat-ExtraBold": "Gotham-Black", "Montserrat-Black": "Gotham-Black"}
+# Gotham headline styles are Black, Medium and Book, and each Montserrat
+# weight maps to the nearest of those.
+MONTSERRAT: dict[int, Face] = {
+    w: Face(f"Montserrat-{name}", "Montserrat", w, FONT_DIR / "montserrat" / f"Montserrat-{name}.ttf", gotham)
+    for w, name, gotham in ((400, "Regular", "Gotham-Book"), (500, "Medium", "Gotham-Book"),
+                            (600, "SemiBold", "Gotham-Medium"), (700, "Bold", "Gotham-Bold"),
+                            (800, "ExtraBold", "Gotham-Black"), (900, "Black", "Gotham-Black"))
+}
+# Display faces for headlines. NMSU allows "secondary typefaces" that give
+# Gotham "sufficient stylistic contrast"; these two were asked for by name
+# and are recorded under "Decisions by MarComm" in BRAND.md.
+GRADUATE = Face("Graduate-Regular", "Graduate", 400, FONT_DIR / "graduate" / "Graduate-Regular.ttf")
+KAUSHAN_SCRIPT = Face("KaushanScript-Regular", "Kaushan Script", 400,
+                      FONT_DIR / "kaushan-script" / "KaushanScript-Regular.ttf")
+FACES: tuple[Face, ...] = (*MONTSERRAT.values(), GRADUATE, KAUSHAN_SCRIPT)
+
+# HOUSE: a halo is an outline in a solid color drawn behind the letters, the
+# way varsity lettering is cut. It's this share of the type size wide, which
+# is thick enough that the halo, not whatever is behind it, is what the
+# letters are read against.
+HALO_EM = 0.08
 
 
 @dataclass(frozen=True)
 class Style:
-    weight: int          # Montserrat weight class
+    face: Face
     size: float          # pt
     leading: float       # pt, baseline to baseline
     paint: Paint
+    halo: Paint | None = None
 
     def __post_init__(self) -> None:
-        if self.weight not in MONTSERRAT_WEIGHTS:
-            raise ValueError(f"weight {self.weight} is not a brand weight "
-                             f"({sorted(MONTSERRAT_WEIGHTS)})")
+        if self.face not in FACES:
+            raise ValueError(f"{self.face.postscript} is not a brand typeface")
         if not self.paint.swatch.text_ok:
             raise ValueError(f"{self.paint.swatch.name} may not be used as a font color")
         if self.leading < self.size:
             raise ValueError(f"leading {self.leading} is tighter than size {self.size}")
 
     @property
-    def postscript(self) -> str:
-        return f"Montserrat-{MONTSERRAT_WEIGHTS[self.weight]}"
-
-    @property
-    def font_file(self) -> Path:
-        return FONT_DIR / "montserrat" / f"{self.postscript}.ttf"
+    def halo_width(self) -> float:
+        return HALO_EM * self.size if self.halo else 0.0
 
 
 # --------------------------------------------------------------- rules ----
 
 MAX_TYPE_SIZES = 3        # "use only two or three different font styles and sizes
-MAX_TYPE_WEIGHTS = 3      #  in a single printed piece"
+MAX_TYPE_STYLES = 3       #  in a single printed piece"; a style is one Face
 TERTIARY_MAX_SHARE = 0.20  # "should not take up more than 20 percent"
 CONTRAST_NORMAL = 4.5     # WCAG 2.2 AA, which brand.nmsu.edu/color asks for
 CONTRAST_LARGE = 3.0

@@ -18,7 +18,7 @@ import zxingcpp
 from PIL import Image as PILImage
 
 from .brand import (AGGIE_CRIMSON, CONTRAST_LARGE, CONTRAST_NORMAL, DARK_BACKGROUND, LARGE_BOLD_TEXT_PT,
-                    LARGE_TEXT_PT, LOGO_MIN_CONTRAST, LOGO_MIN_HEIGHT, MAX_TYPE_SIZES, MAX_TYPE_WEIGHTS,
+                    LARGE_TEXT_PT, LOGO_MIN_CONTRAST, LOGO_MIN_HEIGHT, MAX_TYPE_SIZES, MAX_TYPE_STYLES,
                     MIN_IMAGE_DENSITY, MIN_TEXT, TERTIARY_MAX_SHARE, WHITE_SANDS, Medium, Paint, Swatch, Tier, contrast_ratio, contrast_rgb,
                     relative_luminance)
 from .layout import (Circle, Group, Image, Item, Leaf, Logo, Path, PhotoSlot, Picture, QRCode, Rect, Text,
@@ -66,7 +66,7 @@ def paints_used(layers: list[Group]) -> set[Paint]:
     used: set[Paint] = set()
     for _, it in flatten(layers):
         if isinstance(it, Text):
-            used.add(it.style.paint)
+            used.update(p for p in (it.style.paint, it.style.halo) if p is not None)
         elif isinstance(it, QRCode):
             used.update((it.paint, it.background))
         elif isinstance(it, (Rect, Circle, Path)):
@@ -77,7 +77,9 @@ def paints_used(layers: list[Group]) -> set[Paint]:
 def bbox(it: Leaf) -> Box:
     if isinstance(it, Text):
         half = max(text_width(line, it.style) for line in it.lines) / 2
-        return (it.cx - half, it.y - cap_height(it.style), it.cx + half, it.last_baseline + 0.25 * it.style.size)
+        h = it.style.halo_width
+        return (it.cx - half - h, it.y - cap_height(it.style) - h, it.cx + half + h,
+                it.last_baseline + 0.25 * it.style.size + h)
     if isinstance(it, (Image, PhotoSlot, Logo)):
         return (it.x, it.y, it.x + it.w, it.y + it.h)
     if isinstance(it, QRCode):
@@ -132,7 +134,7 @@ def _behind(flat: list[tuple[str, Leaf]], index: int, x: float, y: float) -> Lea
 @dataclass(frozen=True)
 class ModelReport:
     sizes: list[float]
-    weights: list[int]
+    styles: list[str]
     min_contrast: float
 
 
@@ -143,8 +145,15 @@ def _lint_text(flat: list[tuple[str, Leaf]], i: int, where: str, t: Text, medium
     if s.size < MIN_TEXT[medium]:
         findings.append(Finding("min-size", where, f"{s.size:g} is under the {MIN_TEXT[medium]:g} floor "
                                                    f"for {medium.value}"))
-    large = s.size >= LARGE_TEXT_PT or (s.weight >= 700 and s.size >= LARGE_BOLD_TEXT_PT)
+    large = s.size >= LARGE_TEXT_PT or (s.face.weight >= 700 and s.size >= LARGE_BOLD_TEXT_PT)
     need = CONTRAST_LARGE if large else CONTRAST_NORMAL
+    if s.halo:
+        # A halo is the letters' own background, wherever they sit.
+        ratio = contrast_ratio(s.paint, s.halo)
+        if ratio < need:
+            findings.append(Finding("contrast", where, f"{s.paint.swatch.name} on its {s.halo.swatch.name} halo "
+                                                       f"is {ratio:.2f}:1, needs {need}:1"))
+        return ratio
     # Sample both ends and the middle of every line, so text that straddles
     # two backgrounds is judged on the worse one.
     for line, base in zip(t.lines, t.baselines()):
@@ -232,13 +241,13 @@ def lint_model(layers: list[Group], medium: Medium = Medium.PRINT) -> tuple[list
     texts = [t for _, t in flat if isinstance(t, Text)]
 
     sizes = sorted({t.style.size for t in texts})
-    weights = sorted({t.style.weight for t in texts})
+    styles = sorted({t.style.face.postscript for t in texts})
     if len(sizes) > MAX_TYPE_SIZES:
         findings.append(Finding("type-sizes", "document",
                                 f"{len(sizes)} sizes {sizes}; NMSU asks for two or three per piece"))
-    if len(weights) > MAX_TYPE_WEIGHTS:
-        findings.append(Finding("type-weights", "document",
-                                f"{len(weights)} weights {weights}; NMSU asks for two or three per piece"))
+    if len(styles) > MAX_TYPE_STYLES:
+        findings.append(Finding("type-styles", "document",
+                                f"{len(styles)} styles {styles}; NMSU asks for two or three per piece"))
 
     worst = float("inf")
     for i, (where, it) in enumerate(flat):
@@ -251,23 +260,25 @@ def lint_model(layers: list[Group], medium: Medium = Medium.PRINT) -> tuple[list
 
     if not any(p.swatch == AGGIE_CRIMSON for p in paints_used(layers)):
         findings.append(Finding("crimson-present", "document", "Aggie Crimson must always be present"))
-    return findings, ModelReport(sizes, weights, worst)
+    return findings, ModelReport(sizes, styles, worst)
 
 
 def coverage(png: FilePath, layers: list[Group], width: float) -> dict[Swatch, float]:
     """Visible area per swatch in px, read off the render. A tint counts in
     proportion to its strength. Photos, photo slots and logos are masked
-    out, since their colors aren't ours to count. Anti-aliased edge pixels match no paint and
+    out, since their colors aren't ours to count, but anything painted over
+    them counts. Anti-aliased edge pixels match no paint and
     are left out, which undercounts thin text a little in every color."""
     paints = sorted(paints_used(layers), key=lambda p: (p.swatch.name, p.tint))
     colors = np.array([p.rgb for p in paints], dtype=np.int16)
     img = np.asarray(PILImage.open(png).convert("RGB"), dtype=np.int16)
     scale = img.shape[1] / width
     keep = np.ones(img.shape[:2], dtype=bool)
+    # In paint order, so whatever is painted over a photo, like type with a
+    # halo, is counted again.
     for _, it in flatten(layers):
-        if isinstance(it, Picture | Logo):
-            x0, y0, x1, y1 = (round(v * scale) for v in bbox(it))
-            keep[max(y0, 0):max(y1, 0), max(x0, 0):max(x1, 0)] = False
+        x0, y0, x1, y1 = (max(round(v * scale), 0) for v in bbox(it))
+        keep[y0:y1, x0:x1] = not isinstance(it, Picture | Logo)
     pixels = img[keep]
     totals = np.zeros(len(paints))
     for start in range(0, len(pixels), 250_000):

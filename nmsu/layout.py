@@ -35,11 +35,11 @@ def _cap_em(path: str) -> float:
 
 def cap_height(style: Style) -> float:
     """Cap height in pt, for centering text on what the eye sees."""
-    return _cap_em(str(style.font_file)) * style.size
+    return _cap_em(str(style.face.file)) * style.size
 
 
 def text_width(s: str, style: Style) -> float:
-    font, upem = _shaper(str(style.font_file))
+    font, upem = _shaper(str(style.face.file))
     buf = hb.Buffer()
     buf.add_str(s)
     buf.guess_segment_properties()
@@ -284,12 +284,50 @@ class QRCode:
         return out
 
 
+@dataclass(frozen=True)
+class SlideIn:
+    """Enters from past the left edge of the screen and slows to a stop
+    where the layout put it. Times are in seconds from the first frame."""
+    start: float
+    duration: float
+
+
+@dataclass(frozen=True)
+class FadeIn:
+    start: float
+    duration: float
+
+
+Entrance = SlideIn | FadeIn
+
+
+@dataclass(frozen=True)
+class Motion:
+    """How long an animated screen piece runs and at what frame rate. Each
+    layer's entrance says when it comes in, and the last frame, where every
+    layer has stopped, is the published still."""
+    seconds: float
+    fps: int = 30
+
+    @property
+    def frames(self) -> int:
+        return round(self.seconds * self.fps)
+
+
 @dataclass
 class Group:
+    """A group of items, or with layer=True one of the document's layers. On
+    an animated screen piece, a layer can have an entrance; a layer without
+    one is there from the first frame."""
     name: str
     items: list[Item]
     layer: bool = False
     locked: bool = False
+    entrance: Entrance | None = None
+
+    def __post_init__(self) -> None:
+        if self.entrance and not self.layer:
+            raise ValueError(f"{self.name}: only a layer can have an entrance")
 
 
 Leaf = Rect | Circle | Path | Text | Image | PhotoSlot | Logo | QRCode

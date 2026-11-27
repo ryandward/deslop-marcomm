@@ -33,6 +33,7 @@ Every request ends up in its own folder under `jobs/`, with the original in `sou
 - **A PDF.** It's ready to drop into a proposal, a Word document or a slide.
 - **PNG previews,** including a grayscale one for NMSU's black-and-white check. For screens and digital signage, the PNG is the finished file at exactly the size asked for.
 - **An `assets` folder** with any photo and logo the Illustrator script links to. Keep it next to the `.jsx`.
+- **An MP4,** when a screen is animated. Things slide or fade in, and it ends on exactly the picture in the PNG.
 
 When a brief leaves room for photos nobody has sent yet, the design gets empty photo frames (a light box with an X), sized and named in Illustrator so a designer can drop photos in. The Illustrator script explains how at the top.
 
@@ -43,11 +44,11 @@ Each check comes from the brand site, and if any of them fails, no files get wri
 - **Only palette colors.** Everything uses the NMSU palette, and Sagebrush Mint is never used for text.
 - **Crimson leads.** Aggie Crimson is present, and no accent color outweighs it.
 - **Accents stay small.** Tertiary colors cover at most 20% of the color on the page, measured on the finished render.
-- **Two or three type sizes,** and the same limit for weights.
+- **Two or three type sizes,** and the same limit for typefaces.
 - **Readable contrast.** Every line of text meets accessibility contrast against whatever sits behind it.
 - **No overflow.** No text spills out of its box.
 - **The logo is placed right.** It gets its full clear space (the height of the S in "State"), meets NMSU's minimum size, and uses the version that matches its background.
-- **Photos aren't stretched or written over, and they're sharp enough.** Text never sits on top of a photo, and print photos are 300 ppi at their printed size. A file that's too small can still hold its place, but it's marked FPO ("for position only") so nobody prints it by accident.
+- **Photos aren't stretched or written over, and they're sharp enough.** Text only sits on a photo when it has a solid outline (a halo) to be read against, and print photos are 300 ppi at their printed size. A file that's too small can still hold its place, but it's marked FPO ("for position only") so nobody prints it by accident.
 - **The QR code works.** Every QR code is scanned straight off the finished image and has to open exactly the right address.
 - **The Illustrator script matches.** It draws the same picture as the preview.
 
@@ -60,7 +61,7 @@ On a Mac:
 1. Install [Homebrew](https://brew.sh) if it isn't there yet.
 2. In Terminal, run:
    ```sh
-   brew install python node imagemagick git-lfs
+   brew install python node imagemagick ffmpeg git-lfs
    brew install --cask inkscape
    git lfs install
    ```

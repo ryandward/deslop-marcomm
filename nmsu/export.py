@@ -19,8 +19,11 @@ from functools import cache
 from pathlib import Path as FilePath
 from xml.sax.saxutils import escape
 
-from .brand import FONT_DIR, GOTHAM_FOR, PALETTE, ROOT, WHITE_SANDS, LogoArt, Medium, Paint, Swatch
-from .layout import Circle, Group, Image, Item, Logo, Path, PhotoSlot, QRCode, Rect, Text, text_width
+from PIL import Image as PILImage
+
+from .brand import FACES, FONT_DIR, PALETTE, ROOT, WHITE_SANDS, LogoArt, Medium, Paint, Swatch
+from .layout import (Circle, FadeIn, Group, Image, Item, Logo, Motion, Path, PhotoSlot, QRCode, Rect, SlideIn, Text,
+                     text_width)
 from .lint import BrandViolation, Finding, flatten, lint_model, lint_render
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -64,8 +67,9 @@ def _svg_item(it: Item, depth: int) -> list[str]:
     if isinstance(it, Image):
         # Embedded, so the SVG is one self-contained file to hand over.
         data = base64.b64encode(it.file.read_bytes()).decode()
+        mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}[it.file.suffix.lower()]
         return [f'{pad}<image id="{_id(it.label)}" x="{it.x:.2f}" y="{it.y:.2f}" width="{it.w:.2f}" '
-                f'height="{it.h:.2f}" preserveAspectRatio="none" xlink:href="data:image/png;base64,{data}"/>']
+                f'height="{it.h:.2f}" preserveAspectRatio="none" xlink:href="data:{mime};base64,{data}"/>']
     if isinstance(it, Logo):
         bx, by, _, bh = it.art.box
         k = it.h / bh
@@ -84,13 +88,19 @@ def _svg_item(it: Item, depth: int) -> list[str]:
     # Each line is its own <text> at a measured left edge, so every renderer,
     # Illustrator included, puts it exactly where the lint measured it.
     # Illustrator matches the PostScript name; browsers fall through to the
-    # family name plus weight.
+    # family name plus weight. A halo goes behind every line first, as a
+    # round-joined outline in the halo color.
     s = it.style
-    font = f'font-family="{s.postscript}, Montserrat" font-weight="{s.weight}" font-size="{s.size:g}"'
+    font = (f'font-family="{s.face.postscript}, {s.face.family}" font-weight="{s.face.weight}" '
+            f'font-size="{s.size:g}"')
+    placed = [(escape(line), it.cx - text_width(line, s) / 2, y) for line, y in zip(it.lines, it.baselines())]
+    paints = [f'fill="{s.paint.hex}"']
+    if s.halo:
+        paints.insert(0, f'fill="{s.halo.hex}" stroke="{s.halo.hex}" stroke-width="{2 * s.halo_width:.2f}" '
+                         f'stroke-linejoin="round" stroke-linecap="round"')
     out = [f'{pad}<g id="{_id(it.name)}">']
-    for line, y in zip(it.lines, it.baselines()):
-        x = it.cx - text_width(line, s) / 2
-        out.append(f'{pad}  <text x="{x:.2f}" y="{y:.2f}" {font} fill="{s.paint.hex}">{escape(line)}</text>')
+    for paint in paints:
+        out += [f'{pad}  <text x="{x:.2f}" y="{y:.2f}" {font} {paint}>{line}</text>' for line, x, y in placed]
     return out + [f"{pad}</g>"]
 
 
@@ -158,6 +168,11 @@ JSX_TEMPLATE = r"""//@target illustrator
 // the frame, and choose Object > Clipping Mask > Make. A placed image whose
 // name starts with "FPO" is a low-resolution stand-in: relink it to the
 // final file (Links panel > Relink) before the piece goes out.
+//
+// Type with a halo is a group: live text over a copy of it turned into
+// outlines, because a script can't round the corners of a live text stroke.
+// If you change the words, delete the halo, copy the new text, and use
+// Type > Create Outlines with a round-joined stroke to make a new one.
 
 // Set to true on a machine that has Gotham (NMSU's primary typeface).
 // Otherwise Montserrat is used, which NMSU approves as its substitute.
@@ -209,7 +224,7 @@ __DATA__
     var fonts = {}, missing = [];
     function font(ps) {
         if (fonts.hasOwnProperty(ps)) return fonts[ps];
-        var names = PREFER_GOTHAM ? [GOTHAM[ps], ps] : [ps];
+        var names = PREFER_GOTHAM && GOTHAM[ps] ? [GOTHAM[ps], ps] : [ps];
         for (var i = 0; i < names.length; i++) {
             try { return (fonts[ps] = app.textFonts.getByName(names[i])); } catch (e) {}
         }
@@ -225,6 +240,44 @@ __DATA__
         p.stroked = !!s;
         if (s) { p.strokeColor = s; p.strokeWidth = it.sw; p.strokeJoin = StrokeJoin.ROUNDENDJOIN; }
         return p;
+    }
+
+    // Point text anchored on its first baseline, centered on cx.
+    function setText(t, it, color) {
+        t.contents = it.lines.join("\r");
+        var r = t.textRange;
+        r.paragraphAttributes.justification = Justification.CENTER;
+        var a = r.characterAttributes;
+        var f = font(it.font);
+        if (f) a.textFont = f;
+        a.size = it.size;
+        a.autoLeading = false;
+        a.leading = it.leads[0];
+        a.fillColor = paint(color);
+        // Extra space above a line is carried as that line's leading.
+        for (var k = 1; k < it.leads.length; k++) {
+            t.paragraphs[k].characterAttributes.leading = it.leads[k];
+        }
+        // Point text is anchored on its first baseline; make sure the
+        // centered lines straddle cx however the anchor behaved.
+        var gb = t.geometricBounds;
+        var dx = X(it.cx) - (gb[0] + gb[2]) / 2;
+        if (Math.abs(dx) > 0.25) t.translate(dx, 0);
+        return t;
+    }
+
+    // Fill and stroke every path in a set of type outlines.
+    function outline(item, color, width) {
+        var i;
+        if (item.typename === "GroupItem") {
+            for (i = 0; i < item.pageItems.length; i++) outline(item.pageItems[i], color, width);
+        } else if (item.typename === "CompoundPathItem") {
+            for (i = 0; i < item.pathItems.length; i++) outline(item.pathItems[i], color, width);
+        } else if (item.typename === "PathItem") {
+            item.filled = true; item.fillColor = color;
+            item.stroked = true; item.strokeColor = color; item.strokeWidth = width;
+            item.strokeJoin = StrokeJoin.ROUNDENDJOIN; item.strokeCap = StrokeCap.ROUNDENDCAP;
+        }
     }
 
     function draw(parent, it) {
@@ -263,27 +316,15 @@ __DATA__
             lg.height = it.h;
             lg.position = [X(it.x), Y(it.y)];
         } else if (it.kind === "text") {
-            var t = parent.textFrames.pointText([X(it.cx), Y(it.y)]);
-            t.contents = it.lines.join("\r");
-            t.name = it.name;
-            var r = t.textRange;
-            r.paragraphAttributes.justification = Justification.CENTER;
-            var a = r.characterAttributes;
-            var f = font(it.font);
-            if (f) a.textFont = f;
-            a.size = it.size;
-            a.autoLeading = false;
-            a.leading = it.leads[0];
-            a.fillColor = paint(it.paint);
-            // Extra space above a line is carried as that line's leading.
-            for (var k = 1; k < it.leads.length; k++) {
-                t.paragraphs[k].characterAttributes.leading = it.leads[k];
+            var into = parent;
+            if (it.halo) {
+                into = parent.groupItems.add();
+                into.name = it.name;
+                var halo = setText(into.textFrames.pointText([X(it.cx), Y(it.y)]), it, it.halo).createOutline();
+                halo.name = it.name + " halo";
+                outline(halo, paint(it.halo), it.haloStroke);
             }
-            // Point text is anchored on its first baseline; make sure the
-            // centered lines straddle cx however the anchor behaved.
-            var gb = t.geometricBounds;
-            var dx = X(it.cx) - (gb[0] + gb[2]) / 2;
-            if (Math.abs(dx) > 0.25) t.translate(dx, 0);
+            setText(into.textFrames.pointText([X(it.cx), Y(it.y)]), it, it.paint).name = it.name;
         }
     }
 
@@ -300,7 +341,7 @@ __DATA__
     app.redraw();
     if (missing.length) {
         alert("Built, but these fonts are not installed:\n  " + missing.join("\n  ") +
-              "\n\nInstall Montserrat (brand/fonts/montserrat in deslop-marcomm, or Google " +
+              "\n\nInstall them from brand/fonts in deslop-marcomm (all are free on Google " +
               "Fonts), or set PREFER_GOTHAM = true if Gotham is installed, then run again.");
     }
 })();
@@ -332,9 +373,10 @@ def _jsx_item(it: Item) -> dict[str, object]:
         return {"kind": "group", "name": it.name, "items": [_jsx_item(r) for r in it.rects()]}
     if isinstance(it, PhotoSlot):
         return {"kind": "group", "name": it.name, "items": [_jsx_item(p) for p in it.parts()]}
+    s = it.style
     return {"kind": "text", "name": it.name, "lines": it.lines, "cx": it.cx, "y": it.y,
-            "font": it.style.postscript, "size": it.style.size, "leads": it.leads(),
-            "paint": _paint_ref(it.style.paint)}
+            "font": s.face.postscript, "size": s.size, "leads": it.leads(), "paint": _paint_ref(s.paint),
+            "halo": _paint_ref(s.halo), "haloStroke": 2 * s.halo_width}
 
 
 def _round(o: object) -> object:
@@ -351,7 +393,7 @@ def write_jsx(path: FilePath, layers: list[Group], width: float, height: float, 
     def swatch(s: Swatch) -> dict[str, object]:
         return {"name": s.name, "rgb": list(s.rgb)}
     data: dict[str, object] = {
-        "W": width, "H": height, "GOTHAM": GOTHAM_FOR,
+        "W": width, "H": height, "GOTHAM": {f.postscript: f.gotham for f in FACES if f.gotham},
         "SWATCHES": [swatch(s) for s in PALETTE],
         "LAYERS": [{"name": l.name, "locked": l.locked, "items": [_jsx_item(c) for c in l.items]}
                    for l in layers],
@@ -469,13 +511,102 @@ def verify_jsx(jsx: FilePath, svg: FilePath, work: FilePath, width: float) -> No
                                f"the SVG: {diff:.0f} pixels differ; see {work}")
 
 
+# -------------------------------------------------------------- motion ----
+
+def _eased(t: float, start: float, duration: float) -> float:
+    """How far an entrance has come at time t, from 0 to 1. Ease-out cubic,
+    so it moves fast at first and settles into its stop."""
+    p = min(max((t - start) / duration, 0.0), 1.0)
+    return 1 - (1 - p) ** 3
+
+
+def render_video(layers: list[Group], motion: Motion, width: float, height: float, title: str,
+                 work: FilePath, mp4: FilePath, still: FilePath) -> None:
+    """Render each layer once, alone, on a transparent page, then build every
+    frame by moving or fading those renders, which is exact for entrances that
+    only slide and fade. The last frame has to match the published still."""
+    w, h = round(width), round(height)
+    plates: list[tuple[PILImage.Image, Group, int]] = []
+    for i, layer in enumerate(layers):
+        svg, png = work / f"motion_layer_{i}.svg", work / f"motion_layer_{i}.png"
+        write_svg(svg, [layer], width, height, title)
+        _inkscape(svg, png, "--export-type=png", f"--export-width={w}", "--export-background-opacity=0")
+        with PILImage.open(png) as im:
+            plate = im.convert("RGBA")
+        box = plate.getchannel("A").getbbox()
+        plates.append((plate, layer, box[2] if box else 0))
+
+    def frame(t: float) -> PILImage.Image:
+        canvas = PILImage.new("RGBA", (w, h))
+        for plate, layer, right in plates:
+            e = layer.entrance
+            k = 1.0 if e is None else _eased(t, e.start, e.duration)
+            if k <= 0:
+                continue
+            if k < 1 and isinstance(e, SlideIn):
+                # Starts with its right edge at the screen's left edge.
+                dx = -right * (1 - k)
+                plate = plate.transform(plate.size, PILImage.Transform.AFFINE, (1, 0, -dx, 0, 1, 0),
+                                        resample=PILImage.Resampling.BILINEAR)
+            elif k < 1 and isinstance(e, FadeIn):
+                plate = plate.copy()
+                plate.putalpha(plate.getchannel("A").point(lambda a: round(a * k)))
+            canvas.alpha_composite(plate)
+        return canvas
+
+    encoder = subprocess.Popen(
+        [_tool("ffmpeg"), "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
+         "-r", str(motion.fps), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "16",
+         "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(mp4)],
+        stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert encoder.stdin is not None
+    last = frame(0)
+    for n in range(motion.frames):
+        last = frame(n / motion.fps)
+        encoder.stdin.write(last.convert("RGB").tobytes())
+    encoder.stdin.close()
+    if encoder.wait():
+        raise RuntimeError(f"ffmpeg failed: {encoder.stderr.read().decode() if encoder.stderr else ''}")
+
+    last_png = work / "motion_last_frame.png"
+    last.convert("RGB").save(last_png)
+    diff = _pixels_differing(still, last_png)
+    if diff:
+        raise RuntimeError(f"the video's last frame differs from the still in {diff:.0f} pixels; see {work}")
+    probe = subprocess.run([_tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-count_frames",
+                            "-show_entries", "stream=width,height,nb_read_frames", "-of", "json", str(mp4)],
+                           capture_output=True, text=True, check=True)
+    stream = json.loads(probe.stdout)["streams"][0]
+    got = (stream["width"], stream["height"], int(stream["nb_read_frames"]))
+    if got != (w, h, motion.frames):
+        raise RuntimeError(f"{mp4.name} is {got[0]} x {got[1]} with {got[2]} frames, "
+                           f"expected {w} x {h} with {motion.frames}")
+
+
+def _check_motion(layers: list[Group], medium: Medium, motion: Motion | None) -> None:
+    moving = [l for l in layers if l.entrance]
+    if motion is None:
+        if moving:
+            raise ValueError(f"{moving[0].name} has an entrance, but publish wasn't given a Motion")
+        return
+    if medium is not Medium.SCREEN:
+        raise ValueError("only screen pieces can animate")
+    last = (motion.frames - 1) / motion.fps
+    for l in moving:
+        assert l.entrance is not None
+        if l.entrance.start + l.entrance.duration > last:
+            raise ValueError(f"{l.name} is still moving at the end ({last:g} s), so the piece would never "
+                             f"come to rest")
+
+
 # ------------------------------------------------------------- publish ----
 
 def publish(layers: list[Group], *, width: float, height: float, out_dir: FilePath, stem: str,
-            title: str, medium: Medium = Medium.PRINT) -> None:
+            title: str, medium: Medium = Medium.PRINT, motion: Motion | None = None) -> None:
     page = Group("Background", [Rect("Page", 0, 0, width, height, fill=Paint(WHITE_SANDS))],
                  layer=True, locked=True)
     layers = [page, *layers]
+    _check_motion(layers, medium, motion)
 
     problems, model = lint_model(layers, medium)
     if problems:
@@ -495,6 +626,10 @@ def publish(layers: list[Group], *, width: float, height: float, out_dir: FilePa
     if problems:
         raise BrandViolation(problems + [Finding("rejected", str(staging), "render kept here to inspect")])
     verify_jsx(jsx, svg, staging, width)
+    if motion:
+        mp4 = staging / f"{stem}.mp4"
+        render_video(layers, motion, width, height, title, staging, mp4, staging / f"{stem}.png")
+        rendered.append(mp4)
 
     for f in (svg, jsx, *rendered):
         f.replace(out_dir / f.name)
@@ -509,7 +644,7 @@ def publish(layers: list[Group], *, width: float, height: float, out_dir: FilePa
     else:
         print(f"  artboard  {width:g} x {height:g} pt ({width / 72:.2f} x {height / 72:.2f} in), for print")
     unit = "px" if medium is Medium.SCREEN else "pt"
-    print(f"  type      sizes {model.sizes} {unit}, weights {model.weights}")
+    print(f"  type      sizes {model.sizes} {unit}, styles {model.styles}")
     print(f"  contrast  lowest text contrast {model.min_contrast:.2f}:1")
     print("  color     " + ", ".join(f"{s.name.removeprefix('NMSU ')} {v:.0%}"
                                       for s, v in sorted(shares.items(), key=lambda kv: -kv[1])))
@@ -521,4 +656,10 @@ def publish(layers: list[Group], *, width: float, height: float, out_dir: FilePa
     if slots:
         print(f"  photos    {len(slots)} empty photo slots for a designer to fill")
     print("  verified  Illustrator script rebuilds the SVG on the DOM mock (both coordinate conventions)")
+    if motion:
+        print(f"  motion    {motion.seconds:g} s at {motion.fps} fps, ending on the still")
+        for l in layers:
+            if l.entrance:
+                how = "slides in" if isinstance(l.entrance, SlideIn) else "fades in"
+                print(f"            {l.name} {how} at {l.entrance.start:g}-{l.entrance.start + l.entrance.duration:g} s")
     print(f"  look at   {out_dir / (stem + '.png')} and {out_dir / (stem + '_grayscale.png')}")

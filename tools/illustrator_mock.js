@@ -37,15 +37,19 @@ const ctx = {
   ColorModel: Enum("ColorModel", ["PROCESS", "SPOT", "REGISTRATION"]),
   Justification: Enum("Justification", ["LEFT", "CENTER", "RIGHT"]),
   StrokeJoin: Enum("StrokeJoin", ["ROUNDENDJOIN", "MITERENDJOIN", "BEVELENDJOIN"]),
+  StrokeCap: Enum("StrokeCap", ["BUTTENDCAP", "ROUNDENDCAP", "PROJECTINGENDCAP"]),
   RGBColor: function () { return strict({ red: 0, green: 0, blue: 0, typename: "RGBColor" }, "RGBColor"); },
   SpotColor: function () { return strict({ spot: null, tint: 100, typename: "SpotColor" }, "SpotColor"); },
   alert: (m) => console.log("ALERT:", m),
 };
 
 let DOC = null;
-const WEIGHT = { "Montserrat-Regular": 400, "Montserrat-Medium": 500, "Montserrat-SemiBold": 600,
-  "Montserrat-Bold": 700, "Montserrat-ExtraBold": 800, "Montserrat-Black": 900 };
-const fontsInstalled = Object.keys(WEIGHT);
+// The fonts installed on the mock's machine: PostScript name -> [family, weight].
+const FONTS = { "Montserrat-Regular": ["Montserrat", 400], "Montserrat-Medium": ["Montserrat", 500],
+  "Montserrat-SemiBold": ["Montserrat", 600], "Montserrat-Bold": ["Montserrat", 700],
+  "Montserrat-ExtraBold": ["Montserrat", 800], "Montserrat-Black": ["Montserrat", 900],
+  "Graduate-Regular": ["Graduate", 400], "KaushanScript-Regular": ["Kaushan Script", 400] };
+const fontsInstalled = Object.keys(FONTS);
 
 function pathItem(points, closed) {
   return strict({ kind: "path", r: 0, box: null, name: "", pts: points, closed, filled: true, fillColor: null,
@@ -85,7 +89,21 @@ function container(label) {
       const pa = strict({ justification: "Justification.LEFT" }, "ParagraphAttributes");
       const t = { kind: "text", name: "", anchor: anchor.slice(), contents: "", paraLeads: {},
         textRange: strict({ characterAttributes: ca, paragraphAttributes: pa }, "TextRange"),
-        translate(dx, dy) { this.anchor[0] += dx; this.anchor[1] += dy; } };
+        translate(dx, dy) { this.anchor[0] += dx; this.anchor[1] += dy; },
+        // Illustrator replaces the frame with a group of glyph outlines. The
+        // mock keeps the frame inside the group so it can draw the outlines
+        // as that text, filled and stroked the way the script set the paths.
+        createOutline() {
+          const i = items.indexOf(this);
+          if (i < 0) throw new Error("createOutline: frame not found in its parent");
+          const glyphs = strict({ typename: "PathItem", filled: false, fillColor: null, stroked: false,
+            strokeColor: null, strokeWidth: 1, strokeJoin: null, strokeCap: null }, "PathItem(outline)");
+          const compound = strict({ typename: "CompoundPathItem", pathItems: [glyphs] }, "CompoundPathItem");
+          const g = strict({ kind: "outlines", typename: "GroupItem", name: "", text: this, glyphs,
+            pageItems: [compound] }, "GroupItem(outlines)");
+          items[i] = g;
+          return g;
+        } };
       // Illustrator keeps a point-text anchor fixed and justifies around it.
       Object.defineProperty(t, "geometricBounds", { get() {
         const half = pa.justification === "Justification.CENTER" ? 0 : 50;
@@ -148,7 +166,20 @@ const hex = (c) => {
 const paint = (p) => `fill="${p.filled ? hex(p.fillColor) : "none"}"` +
   (p.stroked ? ` stroke="${hex(p.strokeColor)}" stroke-width="${p.strokeWidth}" stroke-linejoin="round"` : "");
 const out = [];
-let counts = { rect: 0, path: 0, ellipse: 0, text: 0, group: 0, placed: 0, imported: 0 };
+let counts = { rect: 0, path: 0, ellipse: 0, text: 0, group: 0, placed: 0, imported: 0, outlines: 0 };
+const JOIN = { "StrokeJoin.ROUNDENDJOIN": "round", "StrokeJoin.MITERENDJOIN": "miter", "StrokeJoin.BEVELENDJOIN": "bevel" };
+const CAP = { "StrokeCap.ROUNDENDCAP": "round", "StrokeCap.BUTTENDCAP": "butt", "StrokeCap.PROJECTINGENDCAP": "square" };
+function emitText(it, paintAttrs) {
+  const ca = it.textRange.characterAttributes;
+  if (it.textRange.paragraphAttributes.justification !== "Justification.CENTER") throw new Error("not centered: " + it.name);
+  if (ca.autoLeading) throw new Error("auto leading left on: " + it.name);
+  const [family, weight] = FONTS[ca.textFont.name];
+  let y = it.anchor[1];
+  it.contents.split("\r").forEach((line, i) => {
+    if (i) y -= it.paraLeads[i] ?? ca.leading;
+    out.push(`<text x="${X(it.anchor[0])}" y="${Y(y)}" text-anchor="middle" font-family="${family}" font-weight="${weight}" font-size="${ca.size}" ${paintAttrs}>${line.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`);
+  });
+}
 function emit(it) {
   counts[it.kind === "layer" ? "group" : it.kind]++;
   if (it.kind === "group" || it.kind === "layer") { out.push(`<g data-name="${it.name}">`); it.items.forEach(emit); out.push("</g>"); return; }
@@ -178,14 +209,12 @@ function emit(it) {
   } else if (it.kind === "path") {
     out.push(`<path d="M${it.pts.map(([x, y]) => `${X(x)},${Y(y)}`).join(" L")}${it.closed ? " Z" : ""}" ${paint(it)}/>`);
   } else if (it.kind === "text") {
-    const ca = it.textRange.characterAttributes;
-    if (it.textRange.paragraphAttributes.justification !== "Justification.CENTER") throw new Error("not centered: " + it.name);
-    if (ca.autoLeading) throw new Error("auto leading left on: " + it.name);
-    let y = it.anchor[1];
-    it.contents.split("\r").forEach((line, i) => {
-      if (i) y -= it.paraLeads[i] ?? ca.leading;
-      out.push(`<text x="${X(it.anchor[0])}" y="${Y(y)}" text-anchor="middle" font-family="Montserrat" font-weight="${WEIGHT[ca.textFont.name]}" font-size="${ca.size}" fill="${hex(ca.fillColor)}">${line.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`);
-    });
+    emitText(it, `fill="${hex(it.textRange.characterAttributes.fillColor)}"`);
+  } else if (it.kind === "outlines") {
+    const g = it.glyphs;
+    const fill = g.filled ? hex(g.fillColor) : "none";
+    const stroke = g.stroked ? ` stroke="${hex(g.strokeColor)}" stroke-width="${g.strokeWidth}" stroke-linejoin="${JOIN[g.strokeJoin] || "miter"}" stroke-linecap="${CAP[g.strokeCap] || "butt"}"` : "";
+    emitText(it.text, `fill="${fill}"${stroke}`);
   }
 }
 DOC.layers.forEach(emit);

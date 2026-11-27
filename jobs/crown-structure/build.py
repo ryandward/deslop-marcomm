@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from pathlib import Path as FilePath
 
-from nmsu.brand import AGGIE_CRIMSON, BLACK, DESERT_MONSOON, DESERT_SAND, ORGAN_MOUNTAIN, WHITE_SANDS, Paint, Style
+from nmsu.brand import (AGGIE_CRIMSON, BLACK, DESERT_MONSOON, DESERT_SAND, MONTSERRAT, ORGAN_MOUNTAIN, WHITE_SANDS,
+                        Paint, Style)
 from nmsu.export import publish
 from nmsu.layout import Circle, Group, Item, Path, Rect, Text, arrow_down, cap_height, centered_stack, wrap
 
@@ -65,21 +66,21 @@ C = Paint(AGGIE_CRIMSON)
 INK = Paint(BLACK)
 WH = Paint(WHITE_SANDS)
 
-TITLE = Style(800, 20, 24, C)
-SUBTITLE = Style(500, 9, 11, Paint(DESERT_MONSOON))
-SECTION = Style(800, 9, 11, C)
-SECTION_REV = Style(800, 9, 11, WH)
-ROLE = Style(700, 9, 11, C)
-ROLE_REV = Style(700, 9, 11, WH)
-NAME = Style(500, 9, 11, INK)
-NAME_REV = Style(500, 9, 11, WH)
-BOARD_TITLE = Style(700, 9, 11, C)
-BOARD_ITEM = Style(500, 7.5, 9, INK)
-BADGE = Style(800, 9, 11, WH)
-THRUST_TITLE = Style(500, 7.5, 9, INK)
-THRUST_LEAD = Style(700, 7.5, 9, C)
-PLATFORM_HEAD = Style(700, 9, 11, WH)
-PLATFORM_BODY = Style(500, 7.5, 9.5, WH)
+TITLE = Style(MONTSERRAT[800], 20, 24, C)
+SUBTITLE = Style(MONTSERRAT[500], 9, 11, Paint(DESERT_MONSOON))
+SECTION = Style(MONTSERRAT[800], 9, 11, C)
+SECTION_REV = Style(MONTSERRAT[800], 9, 11, WH)
+ROLE = Style(MONTSERRAT[700], 9, 11, C)
+ROLE_REV = Style(MONTSERRAT[700], 9, 11, WH)
+NAME = Style(MONTSERRAT[500], 9, 11, INK)
+NAME_REV = Style(MONTSERRAT[500], 9, 11, WH)
+BOARD_TITLE = Style(MONTSERRAT[700], 9, 11, C)
+BOARD_ITEM = Style(MONTSERRAT[500], 7.5, 9, INK)
+BADGE = Style(MONTSERRAT[800], 9, 11, WH)
+THRUST_TITLE = Style(MONTSERRAT[500], 7.5, 9, INK)
+THRUST_LEAD = Style(MONTSERRAT[700], 7.5, 9, C)
+PLATFORM_HEAD = Style(MONTSERRAT[700], 9, 11, WH)
+PLATFORM_BODY = Style(MONTSERRAT[500], 7.5, 9.5, WH)
 
 LINE_W = 1.75          # flow connectors
 BRACKET_W = 1.25       # the bracket that groups the three directors

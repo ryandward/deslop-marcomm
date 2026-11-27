@@ -24,7 +24,7 @@ How the lint reads NMSU's color rules:
 
 - **"Aggie Crimson ... should always be present and the dominant color."** Crimson has to appear, and no other chromatic color (Azure Sky, Mesilla Valley Sunset, Sagebrush Mint) may cover more of the visible page than crimson does. Desert Sand, Organ Mountain and Desert Monsoon are warm and cool grays, and NMSU itself prescribes the first two as large info-box backgrounds, so we don't count them as competing with crimson for dominance.
 - **"Aggie Crimson, along with white, should always be the most prominent color used."** No single color may cover more of the page than crimson and white together. That rule catches the full-bleed colored backgrounds AI tools love.
-- **Tertiary colors "should not take up more than 20 percent of the overall color palette."** The lint measures this on the rendered page, counting visible pixels only, weighting tints by their strength and leaving white out of the total. It measures the render rather than the layout because panels hidden under cards shouldn't count.
+- **Tertiary colors "should not take up more than 20 percent of the overall color palette."** The lint measures this on the rendered page, counting visible pixels only, weighting tints by their strength and leaving white out of the total. It measures the render rather than the layout because panels hidden under cards shouldn't count. Photos and logos are left out of the count, but anything painted over a photo, like type with a halo, is counted.
 - **Combinations.** NMSU calls Aggie Crimson + White Sands + Desert Monsoon "traditionally NMSU", and Aggie Crimson + White Sands + Azure Sky "contemporary".
 - **Accessibility.** Text has to meet WCAG 2.2 AA: 4.5:1, or 3:1 for large text (18 pt, or 14 pt bold). The lint samples both ends and the middle of every line against whatever is painted behind it. NMSU also says not to rely on color alone and to check that the design works in black and white, and a person has to judge both of those. publish writes a grayscale render for that look.
 
@@ -41,7 +41,9 @@ How the lint reads NMSU's color rules:
   | ExtraBold, Black | Black |
 
 - **Body copy.** NMSU suggests Open Sans for digital and Adobe Garamond for print. Adobe Garamond is commercial and isn't stored here.
-- **"Use only two or three different font styles and sizes in a single printed piece,"** and never stretch or skew type. The lint caps a piece at three sizes and three weights.
+- **Display faces.** NMSU says Gotham pairs with "a few secondary typefaces" chosen for "sufficient stylistic contrast." Two display faces for headlines are in `brand/fonts/`: Graduate, a collegiate slab serif whose lowercase is small caps, and Kaushan Script. Both are free under the SIL Open Font License. They're here because a brief asked for an athletic serif and a script; see "Decisions by MarComm." Neither is the Athletics department's own lettering, which is protected.
+- **"Use only two or three different font styles and sizes in a single printed piece,"** and never stretch or skew type. The lint caps a piece at three sizes and three styles, where a style is one typeface in one weight.
+- **House rule: halos.** Type may carry a halo, a solid outline drawn behind the letters the way varsity lettering is cut. It's 8% of the type size wide, and contrast is then measured against the halo instead of whatever is behind it.
 - Rotis was retired in 2017 and survives only inside the logo. NMSU's Microsoft Office templates use Tahoma so files travel well.
 - **House rules:** no type under 7 pt, and no line may fill more than 98% of its box, so a different Montserrat build (Adobe Fonts, an older Google zip) can't push it over the edge.
 
@@ -89,7 +91,7 @@ NMSU's FAQ says not to use AI to create or modify photos or videos of campus loc
 These **house rules** cover photos:
 
 - A photo keeps its proportions; a stretched photo is refused.
-- Text never sits on a photo, because contrast can't be guaranteed there.
+- Text never sits on a photo unless it has a halo, because contrast can't be guaranteed against a photo. With a halo, the halo is what the letters are read against.
 - A photo or raster graphic is at least 300 ppi at its printed size, and a screen never shows one larger than its own pixels. A file that's too small can still hold its place as a stand-in marked FPO ("for position only"), which publish lists and Illustrator names, until a designer swaps in the real file.
 - An empty photo slot follows the same rules as the photo it will hold, and its placeholder tint doesn't count as crimson on the page.
 
@@ -101,6 +103,7 @@ These are **house rules**:
 - **Error correction.** They use level Q (25%), for screens seen at an angle.
 - **They have to scan.** Each one gets scanned off the render and has to open exactly its address.
 - **Minimum text size.** Screen text is at least 16 px, and print text at least 7 pt.
+- **Animation comes to rest.** On an animated screen, every entrance finishes before the last frame, and the last frame has to match the published still.
 
 ## Templates and contacts
 
@@ -112,4 +115,4 @@ These are **house rules**:
 
 MarComm owns the brand. When MarComm reads a rule differently from how this file does, the decision goes here, with who made it and when, and `nmsu/brand.py` changes to match in the same commit.
 
-None yet.
+- **Graduate and Kaushan Script as display faces, 2026-11-27. Waiting on MarComm to confirm.** The brief for the Welcome Back Aggies screen (`jobs/welcome-back-aggies/source/request.md`) asked for "a crimson colored bold, serif, athletic-type font" and "a crimson colored script font." These two were chosen to answer it. If MarComm has its own display faces, they replace these, and this entry should name who decided.
