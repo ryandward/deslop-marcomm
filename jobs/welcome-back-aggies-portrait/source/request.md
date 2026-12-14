@@ -12,7 +12,7 @@ Attached, each already cropped to 1080 x 450 px:
 
 Follow-up, 2026-12-14: the first build added the white NMSU logo setup under the words. The artist replied that the logo and slogan need to be removed, so the setup, which carries the slogan, came off. The artist also asked for it as a GIF, so that it loops.
 
-To confirm with the requester:
+Readings of the brief that Ryan confirmed on 2026-12-14:
 
 - The brief gives the words as "Welcome Back, Aggies!" and later calls the last word "Aggie!". We built "Aggies!".
 - It names "Image_01.jpg" and "Image_02.jpg". We took those to be `Image_1.jpg` and `Image_2.jpg`.

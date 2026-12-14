@@ -27,9 +27,10 @@ Choices we made:
     frame. The GIF is 25 frames a second in 256 colors, and far larger.
   - the copy is exactly as sent: no misspellings fixed.
 
-Flagged in source/request.md for the requester to confirm: the brief calls
-the last word both "Aggies!" and "Aggie!", and it names "Image_01.jpg" and
-"Image_02.jpg" where the files are Image_1.jpg and Image_2.jpg.
+Two readings of the brief, both confirmed on 2026-12-14: it calls the last
+word both "Aggies!" and "Aggie!", and we built "Aggies!"; and it names
+"Image_01.jpg" and "Image_02.jpg" where the files are Image_1.jpg and
+Image_2.jpg.
 """
 
 from __future__ import annotations
