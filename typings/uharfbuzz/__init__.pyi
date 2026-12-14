@@ -1,6 +1,7 @@
 # The slice of uharfbuzz that nmsu.layout uses. uharfbuzz ships no type
 # information; extend this when the toolkit starts calling more of it.
 from collections.abc import Mapping
+from typing import NamedTuple
 
 class Blob:
     @classmethod
@@ -11,17 +12,36 @@ class Face:
     @property
     def upem(self) -> int: ...
 
+class GlyphExtents(NamedTuple):
+    """A glyph's ink in font units, y growing up: its top-left corner from
+    the pen position, then its size. height is negative."""
+    x_bearing: int
+    y_bearing: int
+    width: int
+    height: int
+
 class Font:
     def __init__(self, face: Face) -> None: ...
+    def get_glyph_extents(self, gid: int) -> GlyphExtents | None: ...
+
+class GlyphInfo:
+    @property
+    def codepoint(self) -> int: ...
 
 class GlyphPosition:
     @property
     def x_advance(self) -> int: ...
+    @property
+    def x_offset(self) -> int: ...
+    @property
+    def y_offset(self) -> int: ...
 
 class Buffer:
     def __init__(self) -> None: ...
     def add_str(self, text: str, item_offset: int = ..., item_length: int = ...) -> None: ...
     def guess_segment_properties(self) -> None: ...
+    @property
+    def glyph_infos(self) -> list[GlyphInfo]: ...
     @property
     def glyph_positions(self) -> list[GlyphPosition]: ...
 

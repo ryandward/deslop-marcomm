@@ -9,16 +9,18 @@ from pathlib import Path as FilePath
 import json
 import subprocess
 
+import numpy as np
 import pytest
 
 from PIL import Image as PILImage
+from PIL.GifImagePlugin import GifImageFile
 
 from nmsu.brand import (AGGIE_CRIMSON, AZURE_SKY, BLACK, DESERT_MONSOON, DESERT_SAND, GRADUATE, KAUSHAN_SCRIPT,
                         LOGO_SETUP_CRIMSON, LOGO_SETUP_WHITE, MONTSERRAT, SAGEBRUSH_MINT, WHITE_SANDS,
                         Face, Medium, Paint, Style, Swatch, Tier)
-from nmsu.export import publish
-from nmsu.layout import (FadeIn, Group, Image, Logo, Motion, Overflow, PhotoSlot, QRCode, Rect, SlideIn, Text,
-                         text_width)
+from nmsu.export import MOCK, publish
+from nmsu.layout import (Edge, FadeIn, FadeOut, Group, Image, Logo, Motion, Overflow, PhotoSlot, QRCode, Rect, SlideIn,
+                         Text, center_ink, text_width)
 from nmsu.lint import BrandViolation, lint_model
 
 CRIMSON_BODY = Style(MONTSERRAT[500], 9, 11, Paint(AGGIE_CRIMSON))
@@ -251,3 +253,151 @@ def test_publish_animates_a_screen_and_ends_on_the_still(tmp_path: FilePath) -> 
                            capture_output=True, text=True, check=True)
     stream = json.loads(probe.stdout)["streams"][0]
     assert (stream["width"], stream["height"], stream["nb_read_frames"]) == (400, 180, "10")
+    # A GIF is only written when the Motion asks for one.
+    assert not (out / "ok.gif").exists()
+
+
+# ---- layers that leave, slides from the right, and centering on ink ------
+
+def video_frame(mp4: FilePath, n: int) -> np.ndarray[tuple[int, int, int], np.dtype[np.int16]]:
+    """Frame n of a video, as rows of RGB pixels."""
+    png = mp4.with_name(f"frame_{n}.png")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp4), "-vf", f"select=eq(n\\,{n})", "-frames:v", "1",
+                    str(png)], check=True)
+    with PILImage.open(png) as im:
+        return np.asarray(im.convert("RGB"), dtype=np.int16)
+
+
+def near(pixels: np.ndarray[tuple[int, int, int], np.dtype[np.int16]],
+         rgb: tuple[int, int, int]) -> np.ndarray[tuple[int, int], np.dtype[np.bool_]]:
+    """Which pixels are this color, give or take what video encoding does to it."""
+    return np.abs(pixels - np.array(rgb, dtype=np.int16)).max(axis=2) <= 30
+
+
+def test_an_exit_has_to_finish_and_cannot_start_before_the_layer_arrives(tmp_path: FilePath) -> None:
+    def layers(entrance: SlideIn | None, leave: FadeOut) -> list[Group]:
+        return [Group("t", [Text("t", ["Hi"], 160, 100, SCREEN_TEXT, 300)], layer=True, entrance=entrance, exit=leave)]
+    with pytest.raises(ValueError, match="still leaving"):
+        publish(layers(None, FadeOut(0.5, 1.0)), width=320, height=180, out_dir=tmp_path, stem="s", title="s",
+                medium=Medium.SCREEN, motion=Motion(1.0))
+    with pytest.raises(ValueError, match="before it has arrived"):
+        publish(layers(SlideIn(0.1, 0.4), FadeOut(0.3, 0.2)), width=320, height=180, out_dir=tmp_path, stem="s",
+                title="s", medium=Medium.SCREEN, motion=Motion(1.0))
+    with pytest.raises(ValueError, match="wasn't given a Motion"):
+        publish(layers(None, FadeOut(0.1, 0.2)), width=320, height=180, out_dir=tmp_path, stem="s", title="s",
+                medium=Medium.SCREEN)
+
+
+def test_crimson_that_comes_and_goes_does_not_count_as_present() -> None:
+    # The published picture is the last frame, and the flash isn't in it.
+    flash = Group("Flash", [Rect("flash", 500, 50, 200, 100, fill=Paint(AGGIE_CRIMSON))], layer=True,
+                  exit=FadeOut(0.1, 0.2))
+    words = Group("Words", [Text("t", ["Hello"], 200, 300, Style(MONTSERRAT[700], 32, 40, Paint(BLACK)), 300)])
+    assert rules_for([flash, words]) == {"crimson-present"}
+
+
+def test_type_takes_a_photos_place_only_once_the_photo_has_left(tmp_path: FilePath) -> None:
+    """Slop first: the words fade in while the photo under them is still
+    fading out. Then the control for layers that leave: the same piece with
+    the words held back until the photo is gone publishes, the photo is in
+    the video's early frames and not in the still, and the SVG and the
+    Illustrator script both carry it as a hidden layer."""
+    shot = photo(tmp_path, 320, 180)
+    white = Style(MONTSERRAT[700], 32, 40, Paint(WHITE_SANDS))
+
+    def layers(words_arrive: float) -> list[Group]:
+        return [
+            Group("Field", [Rect("field", 0, 0, 320, 180, fill=Paint(AGGIE_CRIMSON))], layer=True),
+            Group("Photo", [Image("photo", shot, 0, 0, 320, 180)], layer=True, exit=FadeOut(0.2, 0.3)),
+            Group("Words", [Text("t", ["Welcome"], 160, 100, white, 300)], layer=True,
+                  entrance=FadeIn(words_arrive, 0.2)),
+        ]
+
+    out = tmp_path / "out"
+    with pytest.raises(BrandViolation) as err:
+        publish(layers(0.25), width=320, height=180, out_dir=out, stem="slop", title="slop",
+                medium=Medium.SCREEN, motion=Motion(1.0, fps=10))
+    assert {f.rule for f in err.value.findings} == {"text-over-image"}
+
+    publish(layers(0.55), width=320, height=180, out_dir=out, stem="ok", title="ok",
+            medium=Medium.SCREEN, motion=Motion(1.0, fps=10))
+    gray = (90, 90, 90)
+    assert near(video_frame(out / "ok.mp4", 1), gray).all()
+    with PILImage.open(out / "ok.png") as still:
+        assert not near(np.asarray(still.convert("RGB"), dtype=np.int16), gray).any()
+    assert 'inkscape:label="Photo" style="display:none"' in (out / "ok.svg").read_text()
+    script = (out / "ok_build.jsx").read_text()
+    built = json.loads(script[script.index("var LAYERS = ") + len("var LAYERS = "):].split(";\n", 1)[0])
+    assert {layer["name"]: layer["visible"] for layer in built} == {
+        "Background": True, "Field": True, "Photo": False, "Words": True}
+
+
+def test_an_accent_flood_is_refused_even_if_it_fades_out_before_the_end(tmp_path: FilePath) -> None:
+    # The still is a crimson caption on white, which is fine. The frames before it aren't.
+    flood = Group("Flood", [Rect("hero", 0, 0, 320, 140, fill=Paint(AZURE_SKY))], layer=True, exit=FadeOut(0.2, 0.3))
+    caption = Group("Caption", [Text("t", ["Water Futures"], 160, 180, SCREEN_TEXT, 300)], layer=True)
+    with pytest.raises(BrandViolation) as err:
+        publish([flood, caption], width=320, height=200, out_dir=tmp_path, stem="slop", title="slop",
+                medium=Medium.SCREEN, motion=Motion(1.0, fps=10))
+    assert "tertiary-share" in {f.rule for f in err.value.findings}
+
+
+def test_a_layer_can_slide_in_from_the_right(tmp_path: FilePath) -> None:
+    block = Rect("block", 20, 40, 100, 100, fill=Paint(AGGIE_CRIMSON))
+    out = tmp_path / "out"
+    publish([Group("Block", [block], layer=True, entrance=SlideIn(0.0, 0.8, Edge.RIGHT))], width=400, height=180,
+            out_dir=out, stem="ok", title="ok", medium=Medium.SCREEN, motion=Motion(1.0, fps=10))
+    # It comes to rest on the left, and one frame in it's still wholly on the right.
+    early = np.nonzero(near(video_frame(out / "ok.mp4", 1), AGGIE_CRIMSON.rgb).any(axis=0))[0]
+    rest = np.nonzero(near(video_frame(out / "ok.mp4", 9), AGGIE_CRIMSON.rgb).any(axis=0))[0]
+    assert early.min() > 200
+    assert (int(rest.min()), int(rest.max())) == (20, 119)
+
+
+def test_the_mock_refuses_to_draw_into_a_hidden_layer(tmp_path: FilePath) -> None:
+    # Illustrator does too, which is why the build script hides a layer only after drawing it.
+    script = tmp_path / "hide_first.jsx"
+    script.write_text("var doc = app.documents.add(DocumentColorSpace.RGB, 100, 100);\n"
+                      "doc.layers[0].visible = false;\n"
+                      "doc.layers[0].pathItems.rectangle(0, 0, 10, 10);\n")
+    res = subprocess.run(["node", str(MOCK), str(script), str(tmp_path / "out.svg")], capture_output=True, text=True)
+    assert res.returncode != 0 and "Target layer cannot be modified" in res.stderr
+
+
+def test_center_ink_puts_the_letters_themselves_in_the_middle(tmp_path: FilePath) -> None:
+    """A script leans past its own widths, so lines centered the usual way
+    look pushed to the right. center_ink measures the letters, and the proof
+    is on the render: the white ink is centered where we asked."""
+    script = Style(KAUSHAN_SCRIPT, 56, 60, Paint(WHITE_SANDS))
+    words = [Text(word, [word], 200, 60 * i, script, 380) for i, word in enumerate(["Welcome", "Aggies!"])]
+    usual = [(t.ink()[0] + t.ink()[2]) / 2 for t in words]
+    assert min(usual) > 205
+    center_ink(words, 200, 100)
+    field = Rect("field", 0, 0, 400, 200, fill=Paint(AGGIE_CRIMSON))
+    out = tmp_path / "out"
+    publish([Group("Design", [field, *words], layer=True)], width=400, height=200, out_dir=out, stem="ok",
+            title="ok", medium=Medium.SCREEN)
+    with PILImage.open(out / "ok.png") as im:
+        ys, xs = np.nonzero(np.asarray(im.convert("L")) > 128)
+    assert abs((xs.min() + xs.max() + 1) / 2 - 200) <= 1
+    assert abs((ys.min() + ys.max() + 1) / 2 - 100) <= 1
+
+
+def test_a_gif_loops_forever_and_keeps_the_pieces_time(tmp_path: FilePath) -> None:
+    # 30 frames a second would need 3.33 hundredths of a second a frame, which a GIF can't say.
+    with pytest.raises(ValueError, match="hundredths"):
+        Motion(1.0, gif_fps=30)
+    block = Rect("block", 20, 40, 100, 100, fill=Paint(AGGIE_CRIMSON))
+    out = tmp_path / "out"
+    publish([Group("Block", [block], layer=True, entrance=FadeIn(0.1, 0.4))], width=400, height=180,
+            out_dir=out, stem="ok", title="ok", medium=Medium.SCREEN, motion=Motion(1.0, fps=10, gif_fps=20))
+    with PILImage.open(out / "ok.gif") as gif:
+        assert isinstance(gif, GifImageFile)
+        assert (gif.size, gif.n_frames, gif.info["loop"]) == ((400, 180), 20, 0)
+        lengths = set()
+        for n in range(gif.n_frames):
+            gif.seek(n)
+            lengths.add(gif.info["duration"])
+        assert lengths == {50}
+        # It ends where the still does, in the brand's own crimson.
+        assert gif.convert("RGB").getpixel((70, 90)) == AGGIE_CRIMSON.rgb
