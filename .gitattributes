@@ -4,3 +4,6 @@
 jobs/*/source/** filter=lfs diff=lfs merge=lfs -text
 jobs/*/source/**/*.md !filter !diff !merge text
 jobs/*/source/**/*.txt !filter !diff !merge text
+# A looping GIF of a photo animation runs to tens of megabytes, and every
+# rebuild would add that much to the history, so those go to LFS too.
+jobs/*/out/*.gif filter=lfs diff=lfs merge=lfs -text

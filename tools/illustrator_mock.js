@@ -8,13 +8,16 @@
 // real Illustrator run disagrees with it, fix the mock to match Illustrator
 // first, then fix the emitter until publish passes again.
 //
-// usage: node illustrator_mock.js build.jsx out.svg [cc|legacy]
+// usage: node illustrator_mock.js build.jsx out.svg [cc|legacy] [all]
 //   cc      artboardRect [0, 0, W, -H]  (Illustrator CS6 and later)
 //   legacy  artboardRect [0, H, W, 0]   (older documents and versions)
+//   all     redraw hidden layers too, as if every eye in the Layers panel
+//           were on, so nmsu.export can check what the script hid
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
-const [jsxPath, outPath, mode = "cc"] = process.argv.slice(2);
+const [jsxPath, outPath, mode = "cc", show = ""] = process.argv.slice(2);
+if (!["cc", "legacy"].includes(mode) || !["", "all"].includes(show)) throw new Error(`bad arguments: ${mode} ${show}`);
 
 function strict(obj, label) {
   return new Proxy(obj, {
@@ -57,34 +60,43 @@ function pathItem(points, closed) {
     setEntirePath(p) { this.pts = p; } }, "PathItem");
 }
 
-function container(label) {
+// writable() throws when the layer that would receive new art is locked or
+// hidden, which Illustrator refuses with "Target layer cannot be modified".
+function container(label, writable) {
   const items = [];
   const c = { name: "", items, locked: false };
   c.groupItems = strict({
-    add() { const g = strict({ kind: "group", ...container("GroupItem") }, "GroupItem"); items.push(g); return g; },
+    add() {
+      writable();
+      const g = strict({ kind: "group", ...container("GroupItem", writable) }, "GroupItem"); items.push(g); return g;
+    },
     // Illustrator imports the file as vector art; the script then sizes and positions it.
     createFromFile(file) {
+      writable();
       if (!file.exists) throw new Error("createFromFile: no such file " + file.fsName);
       const g = strict({ kind: "imported", name: "", file, width: 0, height: 0, position: [0, 0] }, "GroupItem(file)");
       items.push(g); return g;
     },
   }, "GroupItems");
   c.placedItems = strict({ add() {
+    writable();
     const p = strict({ kind: "placed", name: "", file: null, width: 0, height: 0, position: [0, 0] }, "PlacedItem");
     items.push(p); return p;
   } }, "PlacedItems");
   const rect = (top, left, w, h, r) => {
+    writable();
     const p = pathItem([[left, top], [left + w, top], [left + w, top - h], [left, top - h]], true);
     p.kind = "rect"; p.r = r || 0; items.push(p); return p;
   };
   c.pathItems = strict({
-    add() { const p = pathItem([], false); items.push(p); return p; },
+    add() { writable(); const p = pathItem([], false); items.push(p); return p; },
     rectangle: (t, l, w, h) => rect(t, l, w, h, 0),
     roundedRectangle: (t, l, w, h, hr, vr) => { if (hr !== vr) throw new Error("radii"); return rect(t, l, w, h, hr); },
-    ellipse(top, left, w, h) { const p = pathItem([], true); p.kind = "ellipse"; p.box = [left, top, w, h]; items.push(p); return p; },
+    ellipse(top, left, w, h) { writable(); const p = pathItem([], true); p.kind = "ellipse"; p.box = [left, top, w, h]; items.push(p); return p; },
   }, "PathItems");
   c.textFrames = strict({
     pointText(anchor) {
+      writable();
       const ca = strict({ textFont: null, size: 12, autoLeading: true, leading: 14.4, fillColor: null }, "CharacterAttributes");
       const pa = strict({ justification: "Justification.LEFT" }, "ParagraphAttributes");
       const t = { kind: "text", name: "", anchor: anchor.slice(), contents: "", paraLeads: {},
@@ -94,6 +106,7 @@ function container(label) {
         // mock keeps the frame inside the group so it can draw the outlines
         // as that text, filled and stroked the way the script set the paths.
         createOutline() {
+          writable();
           const i = items.indexOf(this);
           if (i < 0) throw new Error("createOutline: frame not found in its parent");
           const glyphs = strict({ typename: "PathItem", filled: false, fillColor: null, stroked: false,
@@ -135,7 +148,15 @@ ctx.app = strict({
   coordinateSystem: "CoordinateSystem.ARTBOARDCOORDINATESYSTEM",
   documents: strict({ add(cs, w, h) {
     const layers = [];
-    const mkLayer = () => { const l = strict({ kind: "layer", ...container("Layer") }, "Layer"); return l; };
+    const mkLayer = () => {
+      const l = { kind: "layer", visible: true };
+      Object.assign(l, container("Layer", () => {
+        if (l.locked || !l.visible) {
+          throw new Error(`Target layer cannot be modified: '${l.name}' is ${l.locked ? "locked" : "hidden"}`);
+        }
+      }));
+      return strict(l, "Layer");
+    };
     layers.push(mkLayer());
     layers.add = () => { const l = mkLayer(); layers.push(l); return l; };
     const spots = [];
@@ -181,6 +202,8 @@ function emitText(it, paintAttrs) {
   });
 }
 function emit(it) {
+  // A hidden layer isn't drawn, unless we were asked to show everything.
+  if (it.kind === "layer" && !it.visible && show !== "all") return;
   counts[it.kind === "layer" ? "group" : it.kind]++;
   if (it.kind === "group" || it.kind === "layer") { out.push(`<g data-name="${it.name}">`); it.items.forEach(emit); out.push("</g>"); return; }
   if (it.kind === "placed" || it.kind === "imported") {
@@ -219,5 +242,5 @@ function emit(it) {
 }
 DOC.layers.forEach(emit);
 fs.writeFileSync(outPath, `<svg xmlns="http://www.w3.org/2000/svg" width="${DOC.w / 72}in" height="${DOC.h / 72}in" viewBox="0 0 ${DOC.w} ${DOC.h}">\n${out.join("\n")}\n</svg>\n`);
-console.log(`mode=${mode} layers=${DOC.layers.map((l) => l.name + (l.locked ? "(locked)" : "")).join(", ")}`);
+console.log(`mode=${mode} layers=${DOC.layers.map((l) => l.name + (l.locked ? "(locked)" : "") + (l.visible ? "" : "(hidden)")).join(", ")}`);
 console.log("built:", JSON.stringify(counts), "coordinateSystem restored:", ctx.app.coordinateSystem);

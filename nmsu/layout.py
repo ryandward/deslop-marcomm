@@ -8,6 +8,7 @@ uses, so a line that passes the fit check here is the line that prints.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import Enum
 from functools import cache
 from pathlib import Path as FilePath
 
@@ -38,13 +39,40 @@ def cap_height(style: Style) -> float:
     return _cap_em(str(style.face.file)) * style.size
 
 
-def text_width(s: str, style: Style) -> float:
+def _shaped(s: str, style: Style) -> tuple[hb.Font, hb.Buffer, float]:
+    """The line shaped in its face, and the pt that one font unit comes to."""
     font, upem = _shaper(str(style.face.file))
     buf = hb.Buffer()
     buf.add_str(s)
     buf.guess_segment_properties()
     hb.shape(font, buf, {"kern": True, "liga": True})
-    return sum(p.x_advance for p in buf.glyph_positions) * style.size / upem
+    return font, buf, style.size / upem
+
+
+def text_width(s: str, style: Style) -> float:
+    _, buf, unit = _shaped(s, style)
+    return sum(p.x_advance for p in buf.glyph_positions) * unit
+
+
+def ink_box(s: str, style: Style) -> tuple[float, float, float, float]:
+    """Where a line's ink falls: left, top, right and bottom, measured from
+    the start of the line on its baseline, with y growing down. text_width
+    is the line's advance, which is what centers it on its cx; the ink of a
+    script or italic face leans out past that, so the two centers differ."""
+    font, buf, unit = _shaped(s, style)
+    pen = 0
+    xs: list[int] = []
+    ys: list[int] = []
+    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+        ext = font.get_glyph_extents(info.codepoint)
+        if ext is not None and ext.width and ext.height:
+            left, top = pen + pos.x_offset + ext.x_bearing, pos.y_offset + ext.y_bearing
+            xs += [left, left + ext.width]
+            ys += [-top, -(top + ext.height)]
+        pen += pos.x_advance
+    if not xs:
+        raise ValueError(f"{s!r} draws nothing in {style.face.postscript}")
+    return min(xs) * unit, min(ys) * unit, max(xs) * unit, max(ys) * unit
 
 
 def _greedy(words: list[str], style: Style, max_w: float) -> list[str]:
@@ -165,6 +193,16 @@ class Text:
     def last_baseline(self) -> float:
         return self.baselines()[-1]
 
+    def ink(self) -> tuple[float, float, float, float]:
+        """The box around the letters themselves on the artboard: x0, y0, x1, y1."""
+        boxes = []
+        for line, base in zip(self.lines, self.baselines()):
+            start = self.cx - text_width(line, self.style) / 2
+            left, top, right, bottom = ink_box(line, self.style)
+            boxes.append((start + left, base + top, start + right, base + bottom))
+        return (min(b[0] for b in boxes), min(b[1] for b in boxes),
+                max(b[2] for b in boxes), max(b[3] for b in boxes))
+
 
 @dataclass
 class Image:
@@ -284,12 +322,19 @@ class QRCode:
         return out
 
 
+class Edge(Enum):
+    """A side of the screen a layer can slide in from."""
+    LEFT = "left"
+    RIGHT = "right"
+
+
 @dataclass(frozen=True)
 class SlideIn:
-    """Enters from past the left edge of the screen and slows to a stop
-    where the layout put it. Times are in seconds from the first frame."""
+    """Enters from past the left or right edge of the screen and slows to a
+    stop where the layout put it. Times are in seconds from the first frame."""
     start: float
     duration: float
+    edge: Edge = Edge.LEFT
 
 
 @dataclass(frozen=True)
@@ -298,36 +343,64 @@ class FadeIn:
     duration: float
 
 
+@dataclass(frozen=True)
+class FadeOut:
+    """Fades away where it stands, slowly at first, and is gone for the rest
+    of the piece. The published still is the last frame, so a layer that has
+    left isn't in it; in Illustrator it's a hidden layer."""
+    start: float
+    duration: float
+
+
 Entrance = SlideIn | FadeIn
+Exit = FadeOut
 
 
 @dataclass(frozen=True)
 class Motion:
     """How long an animated screen piece runs and at what frame rate. Each
-    layer's entrance says when it comes in, and the last frame, where every
-    layer has stopped, is the published still."""
+    layer's entrance says when it comes in and its exit when it leaves, and
+    the last frame, where every layer has stopped or gone, is the published
+    still.
+
+    The MP4 leaves looping to whatever plays it. gif_fps asks for a GIF as
+    well, at that frame rate, which loops forever on its own wherever it's
+    shown. A GIF holds 256 colors and no sound, and it's many times the
+    MP4's size, so it's only written when it's asked for."""
     seconds: float
     fps: int = 30
+    gif_fps: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.gif_fps is not None and (self.gif_fps <= 0 or 100 % self.gif_fps):
+            raise ValueError(f"a GIF times its frames in hundredths of a second, so {self.gif_fps} frames a "
+                             f"second can't be kept; use 10, 20, 25 or 50")
 
     @property
     def frames(self) -> int:
         return round(self.seconds * self.fps)
 
+    @property
+    def gif_frames(self) -> int:
+        return round(self.seconds * (self.gif_fps or 0))
+
 
 @dataclass
 class Group:
     """A group of items, or with layer=True one of the document's layers. On
-    an animated screen piece, a layer can have an entrance; a layer without
-    one is there from the first frame."""
+    an animated screen piece, a layer can have an entrance and an exit; a
+    layer without an entrance is there from the first frame, and one without
+    an exit stays to the last."""
     name: str
     items: list[Item]
     layer: bool = False
     locked: bool = False
     entrance: Entrance | None = None
+    exit: Exit | None = None
 
     def __post_init__(self) -> None:
-        if self.entrance and not self.layer:
-            raise ValueError(f"{self.name}: only a layer can have an entrance")
+        if (self.entrance or self.exit) and not self.layer:
+            raise ValueError(f"{self.name}: only a layer can have an entrance or an exit")
 
 
 Leaf = Rect | Circle | Path | Text | Image | PhotoSlot | Logo | QRCode
@@ -348,6 +421,21 @@ def arrow_down(name: str, x: float, y1: float, y2: float, paint: Paint, sw: floa
         Path("head", [(x - head_half_w, y2 - head_len), (x + head_half_w, y2 - head_len), (x, y2)],
              closed=True, fill=paint),
     ])
+
+
+def center_ink(texts: list[Text], cx: float, cy: float) -> None:
+    """Move a stack of texts so that the ink of each one is centered on cx
+    and the ink of the whole stack on cy. For display type that has to look
+    centered on a screen or a panel, in a face whose letters lean or swing
+    past their own widths. The texts stay centered live type; only their
+    anchors move, and they keep their spacing from each other."""
+    for t in texts:
+        x0, _, x1, _ = t.ink()
+        t.cx += cx - (x0 + x1) / 2
+    boxes = [t.ink() for t in texts]
+    dy = cy - (min(b[1] for b in boxes) + max(b[3] for b in boxes)) / 2
+    for t in texts:
+        t.y += dy
 
 
 def centered_stack(name: str, box: Rect, runs: list[tuple[str, Style]], pad: float = 8) -> list[Text]:

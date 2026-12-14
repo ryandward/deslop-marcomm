@@ -33,7 +33,8 @@ Every request ends up in its own folder under `jobs/`, with the original in `sou
 - **A PDF.** It's ready to drop into a proposal, a Word document or a slide.
 - **PNG previews,** including a grayscale one for NMSU's black-and-white check. For screens and digital signage, the PNG is the finished file at exactly the size asked for.
 - **An `assets` folder** with any photo and logo the Illustrator script links to. Keep it next to the `.jsx`.
-- **An MP4,** when a screen is animated. Things slide or fade in, and it ends on exactly the picture in the PNG.
+- **An MP4,** when a screen is animated. Things slide in from the left or right or fade in, and can fade out again, and it ends on exactly the picture in the PNG. Anything that fades out before the end is still in the Illustrator document, on a hidden layer.
+- **A GIF,** when you ask for one. It's the same animation, and it loops by itself wherever it's shown, which an MP4 leaves up to the player. It's limited to 256 colors and is a much bigger file.
 
 When a brief leaves room for photos nobody has sent yet, the design gets empty photo frames (a light box with an X), sized and named in Illustrator so a designer can drop photos in. The Illustrator script explains how at the top.
 
@@ -50,6 +51,7 @@ Each check comes from the brand site, and if any of them fails, no files get wri
 - **The logo is placed right.** It gets its full clear space (the height of the S in "State"), meets NMSU's minimum size, and uses the version that matches its background.
 - **Photos aren't stretched or written over, and they're sharp enough.** Text only sits on a photo when it has a solid outline (a halo) to be read against, and print photos are 300 ppi at their printed size. A file that's too small can still hold its place, but it's marked FPO ("for position only") so nobody prints it by accident.
 - **The QR code works.** Every QR code is scanned straight off the finished image and has to open exactly the right address.
+- **Animations are checked all the way through.** Whatever is on screen together at any point has to pass these checks, not only the last frame, so words never fade in over a photo that's still there.
 - **The Illustrator script matches.** It draws the same picture as the preview.
 
 When a check fails, Claude has to change the design. The rules themselves only change when MarComm says so (see "Making it MarComm's" below).

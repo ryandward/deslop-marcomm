@@ -103,7 +103,9 @@ These are **house rules**:
 - **Error correction.** They use level Q (25%), for screens seen at an angle.
 - **They have to scan.** Each one gets scanned off the render and has to open exactly its address.
 - **Minimum text size.** Screen text is at least 16 px, and print text at least 7 pt.
-- **Animation comes to rest.** On an animated screen, every entrance finishes before the last frame, and the last frame has to match the published still.
+- **Animation comes to rest.** On an animated screen, every entrance and every exit finishes before the last frame, and the last frame has to match the published still. A layer that fades out before the end isn't in the still; the Illustrator script builds it as a hidden layer.
+- **A GIF keeps the brand's crimson.** When a piece is also saved as a looping GIF, its 256 colors are chosen from the exact frames, and its last frame has to stay within 1% of the published still on average.
+- **Every frame is held to the brand, not only the last.** Whatever shares the screen at some point is checked together as a picture of its own. Type is judged against what's behind it while it's there, so words can take a photo's place only once the photo has gone, and a color that floods the screen and then fades out is measured while it's up. Crimson has to be in the still, not only in something that came and went.
 
 ## Templates and contacts
 
@@ -115,4 +117,4 @@ These are **house rules**:
 
 MarComm owns the brand. When MarComm reads a rule differently from how this file does, the decision goes here, with who made it and when, and `nmsu/brand.py` changes to match in the same commit.
 
-- **Graduate and Kaushan Script as display faces, 2026-11-27. Waiting on MarComm to confirm.** The brief for the Welcome Back Aggies screen (`jobs/welcome-back-aggies/source/request.md`) asked for "a crimson colored bold, serif, athletic-type font" and "a crimson colored script font." These two were chosen to answer it. If MarComm has its own display faces, they replace these, and this entry should name who decided.
+- **Graduate and Kaushan Script as display faces, 2026-11-27. Waiting on MarComm to confirm.** The brief for the Welcome Back Aggies screen (`jobs/welcome-back-aggies/source/request.md`) asked for "a crimson colored bold, serif, athletic-type font" and "a crimson colored script font." These two were chosen to answer it. If MarComm has its own display faces, they replace these, and this entry should name who decided. The Welcome Back, Aggies! portrait video (`jobs/welcome-back-aggies-portrait/`, 2026-12-14) also sets its words in Kaushan Script, because its brief asked for "a solid white, playful script font."

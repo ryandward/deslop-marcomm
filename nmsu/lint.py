@@ -6,6 +6,10 @@ rendered PNG: it checks how much of the visible page each color actually
 covers, since that's what NMSU's proportion rules are about and layout
 geometry can't see overlaps, and it scans every QR code to make sure it
 opens the address it's supposed to.
+
+An animated piece is more than one picture. publish hands both passes each
+set of layers that shares the screen at some point, so a layer that leaves
+before the end is judged while it's there.
 """
 
 from __future__ import annotations
@@ -235,10 +239,14 @@ def _lint_resolution(where: str, im: Image, medium: Medium, findings: list[Findi
                             f"place it with fpo=True as a stand-in a designer will replace"))
 
 
-def lint_model(layers: list[Group], medium: Medium = Medium.PRINT) -> tuple[list[Finding], ModelReport]:
+def lint_model(layers: list[Group], medium: Medium = Medium.PRINT,
+               scenes: list[list[Group]] | None = None) -> tuple[list[Finding], ModelReport]:
+    """scenes are the sets of layers that share the screen at some point in
+    an animated piece. Each one is checked as a picture of its own, so type
+    is judged against what's behind it while it's on screen, and a logo
+    against what's around it then. A piece that doesn't move is one scene."""
     findings: list[Finding] = []
-    flat = flatten(layers)
-    texts = [t for _, t in flat if isinstance(t, Text)]
+    texts = [t for _, t in flatten(layers) if isinstance(t, Text)]
 
     sizes = sorted({t.style.size for t in texts})
     styles = sorted({t.style.face.postscript for t in texts})
@@ -250,17 +258,23 @@ def lint_model(layers: list[Group], medium: Medium = Medium.PRINT) -> tuple[list
                                 f"{len(styles)} styles {styles}; NMSU asks for two or three per piece"))
 
     worst = float("inf")
-    for i, (where, it) in enumerate(flat):
-        if isinstance(it, Text):
-            worst = min(worst, _lint_text(flat, i, where, it, medium, findings))
-        elif isinstance(it, Logo):
-            _lint_logo(flat, i, where, it, medium, findings)
-        elif isinstance(it, Image) and not it.fpo:
-            _lint_resolution(where, it, medium, findings)
+    for scene in scenes or [layers]:
+        flat = flatten(scene)
+        for i, (where, it) in enumerate(flat):
+            if isinstance(it, Text):
+                worst = min(worst, _lint_text(flat, i, where, it, medium, findings))
+            elif isinstance(it, Logo):
+                _lint_logo(flat, i, where, it, medium, findings)
+            elif isinstance(it, Image) and not it.fpo:
+                _lint_resolution(where, it, medium, findings)
 
-    if not any(p.swatch == AGGIE_CRIMSON for p in paints_used(layers)):
+    # The published picture is what's left when every exit has finished, and
+    # crimson has to be in that, not only in something that came and went.
+    still = [layer for layer in layers if layer.exit is None]
+    if not any(p.swatch == AGGIE_CRIMSON for p in paints_used(still)):
         findings.append(Finding("crimson-present", "document", "Aggie Crimson must always be present"))
-    return findings, ModelReport(sizes, styles, worst)
+    # An item in several scenes is found at fault once per scene.
+    return list(dict.fromkeys(findings)), ModelReport(sizes, styles, worst)
 
 
 def coverage(png: FilePath, layers: list[Group], width: float) -> dict[Swatch, float]:
